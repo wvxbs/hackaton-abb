@@ -8,12 +8,12 @@ O fluxo de ingestão, recuperação e geração está descrito em [`docs/data-fl
 
 1. Execute `bash scripts/update.sh --init`. Ele cria o `.env` a partir de `.env.example` se necessário e gera os cinco segredos vazios. Nas execuções seguintes, preserva os valores existentes.
    No servidor, mantenha `APP_DATA_DIR=/srv/appdata/hackaton-abb`. Em outra máquina, defina um caminho absoluto gravável para o diretório persistente. `PORT` é a porta publicada no host; dentro do Compose, LibreChat continua em `chat:3080`, Fingerprint em `fingerprint:8000` e MongoDB em `mongodb:27017`. No homelab, por exemplo, use `PORT=10000` e `PUBLIC_BASE_URL=http://NOME-TAILSCALE:10000` (ou a URL HTTPS do proxy). A URL pública deve ser alcançável pelos navegadores dos usuários; ela não é usada para a comunicação entre contêineres.
-2. Ajuste no `.env` a `GOOGLE_KEY`, `APP_DATA_DIR` e, se necessário, `PORT` e `PUBLIC_BASE_URL`. Não envie o `.env` ao grupo; cada membro terá segredos próprios.
+2. Ajuste no `.env` a `GOOGLE_KEY` (chave Gemini compartilhada), `APP_DATA_DIR` e, se necessário, `PORT` e `PUBLIC_BASE_URL`. Não envie o `.env` ao grupo; cada membro terá segredos próprios.
 3. Crie `APP_DATA_DIR/fingerprint` e copie para lá os arquivos XLSX e DOCX dos clientes. Para Resnick, os nomes esperados são `Cliente Resnick - todos os KPIs.xlsx` e `Cliente Resnick_Performance_Detailed_AllResults_English.docx`.
 4. Execute `bash scripts/update.sh` novamente após copiar os arquivos.
 5. Abra <http://localhost:3080> e crie a primeira conta.
-6. No LibreChat, informe sua chave da Gemini API ao selecionar o provedor Google. O acesso ao Gemini CLI não é usado como credencial da aplicação.
-7. Abra um novo chat com **Diagnóstico Fingerprint**. A especificação do modelo seleciona o Gemini Flash-Lite, habilita o MCP e os Artifacts por padrão.
+6. Abra um novo chat com **Diagnóstico Fingerprint · chave da equipe** para usar `GOOGLE_KEY` do servidor. Quem preferir pagar a própria cota seleciona **Diagnóstico Fingerprint · minha chave** e cadastra a chave em **Configurações → Controles de dados → Chaves de API**. Os dois modos usam o mesmo Gemini Flash-Lite, MCP e Artifacts. O acesso ao Gemini CLI não é usado como credencial da aplicação.
+7. O modo da equipe é o padrão. A escolha da chave própria é explícita no seletor; o LibreChat não troca automaticamente a chave por usuário dentro do mesmo endpoint.
 
 Para verificar a integração, pergunte: **"Liste os clientes disponíveis e mostre os KPIs de Performance com resultado Error para Resnick, citando arquivo, aba e linha de origem."** A resposta deve indicar 9 KPIs de Performance com Error para Resnick; a contagem de dispositivos é uma métrica separada.
 

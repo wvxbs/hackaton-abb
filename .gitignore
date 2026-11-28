@@ -5,3 +5,5 @@ appdata/
 .venv/
 __pycache__/
 *.pyc
+/data/
+/appdata/
