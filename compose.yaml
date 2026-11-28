@@ -1,0 +1,31 @@
+services:
+  chat:
+    image: librechat/librechat:v0.8.9
+    ports:
+      - "${PORT:-3080}:3080"
+    env_file: .env
+    environment:
+      HOST: 0.0.0.0
+      PORT: 3080
+      MONGO_URI: mongodb://mongodb:27017/LibreChat
+      LIBRECHAT_TEMP_CREDENTIALS_PATH: /app/data/.env.temp
+      CONFIG_PATH: /app/librechat.yaml
+    volumes:
+      - ./librechat.yaml:/app/librechat.yaml:ro
+      - chat_data:/app/data
+      - chat_uploads:/app/uploads
+    depends_on:
+      - mongodb
+    restart: unless-stopped
+
+  mongodb:
+    image: mongo:8.0.20
+    command: mongod --noauth
+    volumes:
+      - mongo_data:/data/db
+    restart: unless-stopped
+
+volumes:
+  chat_data:
+  chat_uploads:
+  mongo_data:
