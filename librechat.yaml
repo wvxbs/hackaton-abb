@@ -13,3 +13,14 @@ mcpServers:
     description: "Consultas de KPIs com referência ao arquivo e à linha de origem."
     type: streamable-http
     url: "http://fingerprint:8000/mcp"
+    headers:
+      X-Fingerprint-Bridge-Token: "${FINGERPRINT_BRIDGE_TOKEN}"
+    requestHeaders:
+      X-LibreChat-User-ID: "{{LIBRECHAT_USER_ID}}"
+      X-LibreChat-Conversation-ID: "{{LIBRECHAT_BODY_CONVERSATIONID}}"
+
+fileConfig:
+  defaultLLMDeliveryPath:
+    overrides:
+      application/vnd.openxmlformats-officedocument.spreadsheetml.sheet: none
+      application/vnd.openxmlformats-officedocument.wordprocessingml.document: none

@@ -6,6 +6,7 @@
   "max_output_tokens": 900,
   "conversation_starter": "Prepare a pauta comercial interna para Resnick.",
   "tool": "get_commercial_strategy",
+  "attachment_tool": "analyze_attached_fingerprint",
   "prompt": "prompts/commercial.md",
   "max_opportunities": 3,
   "hypotheses": [

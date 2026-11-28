@@ -1,18 +1,25 @@
 """Read-only Fingerprint tools for LibreChat."""
 
 import os
+from hmac import compare_digest
 from functools import lru_cache
 from pathlib import Path
+from zipfile import BadZipFile
 
 from mcp.server import MCPServer
+from mcp.server.mcpserver import Context
+from pymongo import MongoClient
+from pymongo.errors import PyMongoError
 
 from backend.detailed import read_details, read_overview
 from backend.ingest import read_kpis
 from backend.report import build_report, load_policy
 from backend.scenarios import commercial_strategy, load_setup, technical_analysis
+from backend.uploads import compare_to_reference, read_attached
 
 
 DATA_DIR = Path(os.environ.get("FINGERPRINT_DIR", "/data/fingerprint"))
+UPLOAD_DIR = Path(os.environ.get("LIBRECHAT_UPLOAD_DIR", "/data/uploads"))
 mcp = MCPServer("Fingerprint")
 
 
@@ -121,6 +128,41 @@ def get_commercial_strategy(client: str) -> dict:
     if client not in detailed_catalog() or client not in overview_catalog():
         return {"error": "Detailed Performance report not found for client"}
     return commercial_strategy(client, catalog()[client], detailed_catalog()[client], overview_catalog()[client], load_setup("commercial"))
+
+
+@mcp.tool()
+def analyze_attached_fingerprint(scenario: str, ctx: Context) -> dict:
+    """Analyze the latest XLSX and optional DOCX attached in this LibreChat conversation.
+
+    Valid scenarios: analysis, executive, commercial. Uploaded evidence remains separate from the installed reference.
+    """
+    if scenario not in {"analysis", "executive", "commercial"}:
+        return {"error": "Unknown scenario"}
+    request = ctx.request_context.request
+    token = os.environ.get("FINGERPRINT_BRIDGE_TOKEN", "")
+    if not request or not token or not compare_digest(request.headers.get("x-fingerprint-bridge-token", ""), token):
+        return {"error": "Attachment bridge is not authenticated"}
+    user_id = request.headers.get("x-librechat-user-id", "")
+    conversation_id = request.headers.get("x-librechat-conversation-id", "")
+    try:
+        with MongoClient(os.environ.get("MONGO_URI", "mongodb://mongodb:27017/LibreChat"), serverSelectionTimeoutMS=3000) as mongo:
+            attached = read_attached(mongo.get_database(), user_id, conversation_id, UPLOAD_DIR)
+    except (ValueError, OSError, PyMongoError) as error:
+        return {"error": str(error)}
+    except (BadZipFile, KeyError, IndexError, TypeError):
+        return {"error": "The attached Fingerprint file is invalid or has an unsupported layout"}
+    client = attached["client"]
+    comparison = compare_to_reference(attached["kpis"], catalog()[client]) if client in catalog() else None
+    if scenario == "analysis":
+        result = technical_analysis(client, attached["kpis"], load_setup("analysis"))
+    elif "details" not in attached:
+        return {"error": "Attach the matching Performance DOCX for this scenario", "client": client}
+    elif scenario == "executive":
+        result = {"client": client, "report_markdown": build_report(client, attached["kpis"], attached["details"], attached["overview"], load_policy())}
+    else:
+        result = commercial_strategy(client, attached["kpis"], attached["details"], attached["overview"], load_setup("commercial"))
+    return {"source_kind": attached["source_kind"], "scenario": scenario, "client": client,
+            "comparison_to_installed_reference": comparison, "result": result}
 
 
 if __name__ == "__main__":

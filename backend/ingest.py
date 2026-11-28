@@ -12,7 +12,12 @@ RESULTS = ("Error", "Warning", "Uncertain", "Passed", "Info", "ToBeDone", "Skipp
 
 
 def read_kpis(path: Path) -> dict:
-    workbook = load_workbook(path, read_only=True, data_only=True)
+    source = path.open("rb")
+    try:
+        workbook = load_workbook(source, read_only=True, data_only=True)
+    except Exception:
+        source.close()
+        raise
     try:
         sheet = workbook["Table of content"]
         rows = sheet.iter_rows(values_only=True)
@@ -58,6 +63,7 @@ def read_kpis(path: Path) -> dict:
         }
     finally:
         workbook.close()
+        source.close()
 
 
 if __name__ == "__main__":

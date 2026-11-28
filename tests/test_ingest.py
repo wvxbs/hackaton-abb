@@ -18,8 +18,9 @@ class IngestTest(unittest.TestCase):
         sheet.append([None, "Root", "Performance", "Computer", None, None, None, "No Collection"])
 
         with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "sample.xlsx"
-            workbook.save(path)
+            original = Path(directory) / "sample.xlsx"
+            workbook.save(original)
+            path = original.rename(Path(directory) / "file-id__upload")
             result = read_kpis(path)
 
         self.assertEqual(result["total_kpis"], 2)

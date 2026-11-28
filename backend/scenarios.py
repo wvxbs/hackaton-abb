@@ -11,7 +11,7 @@ def load_setup(name: str) -> dict:
     if name not in {"analysis", "executive", "commercial"}:
         raise ValueError("Unknown scenario")
     setup = json.loads((SETUP_DIR / f"{name}.json").read_text())
-    if setup.get("id") != name or not setup.get("model") or not setup.get("tool"):
+    if setup.get("id") != name or not setup.get("model") or not setup.get("tool") or setup.get("attachment_tool") != "analyze_attached_fingerprint":
         raise ValueError(f"Invalid {name} setup")
     return setup
 
