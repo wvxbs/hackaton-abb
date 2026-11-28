@@ -20,14 +20,14 @@ def load_policy() -> dict:
     return policy
 
 
-def build_report(client: str, kpis: dict, details: list[dict], policy: dict) -> str:
+def select_actions(kpis: dict, details: list[dict], policy: dict) -> list[tuple[dict, dict]]:
     indexed = {
         item["name"]: item
         for item in kpis["kpis"]
         if item["category"] == "Performance"
     }
-    actions = [
-        detail
+    return [
+        (detail, indexed[detail["kpi"]])
         for status in policy["statuses_for_action"]
         for detail in details
         if detail["result"] == status
@@ -35,6 +35,10 @@ def build_report(client: str, kpis: dict, details: list[dict], policy: dict) -> 
         and detail["kpi"] in indexed
         and indexed[detail["kpi"]]["device_results"].get(status, 0) > 0
     ]
+
+
+def build_report(client: str, kpis: dict, details: list[dict], policy: dict) -> str:
+    actions = select_actions(kpis, details, policy)
 
     lines = [
         f"# Diagnóstico executivo — {client}",
@@ -51,8 +55,7 @@ def build_report(client: str, kpis: dict, details: list[dict], policy: dict) -> 
         f"Ordem definida em config/scenarios/executive.json: {', '.join(policy['statuses_for_action'])}; em cada status, ordem do relatório detalhado. A equipe técnica deve validar a prioridade e a aplicação das recomendações.",
         "",
     ]
-    for position, detail in enumerate(actions[:policy["max_actions"]], start=1):
-        kpi = indexed[detail["kpi"]]
+    for position, (detail, kpi) in enumerate(actions[:policy["max_actions"]], start=1):
         lines.extend([
             f"### {position}. {detail['kpi']} — {detail['result']}",
             f"- Achado: {detail['finding']}",
