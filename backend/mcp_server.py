@@ -6,7 +6,9 @@ from pathlib import Path
 
 from mcp.server import MCPServer
 
+from backend.detailed import read_details
 from backend.ingest import read_kpis
+from backend.report import build_report, load_policy
 
 
 DATA_DIR = Path(os.environ.get("FINGERPRINT_DIR", "/data/fingerprint"))
@@ -19,6 +21,15 @@ def catalog() -> dict[str, dict]:
     if not files:
         raise FileNotFoundError(f"No KPI workbooks found in {DATA_DIR}")
     return {path.name.split(" - ", 1)[0].removeprefix("Cliente "): read_kpis(path) for path in files}
+
+
+@lru_cache(maxsize=1)
+def detailed_catalog() -> dict[str, list[dict]]:
+    files = sorted(DATA_DIR.glob("Cliente *_Performance_Detailed_AllResults_English.docx"))
+    return {
+        path.name.split("_", 1)[0].removeprefix("Cliente "): read_details(path)
+        for path in files
+    }
 
 
 @mcp.tool()
@@ -59,6 +70,32 @@ def get_findings(client: str, category: str = "Performance", result: str = "Erro
     }
 
 
+@mcp.tool()
+def get_detailed_findings(client: str, result: str = "Error", limit: int = 20) -> dict:
+    """Return exact Fingerprint Performance findings and recommendations with source paragraphs."""
+    if client not in catalog():
+        return {"error": "Unknown client", "available_clients": sorted(catalog())}
+    if client not in detailed_catalog():
+        return {"error": "Detailed Performance report not found for client"}
+    if result not in {"Error", "Warning", "Uncertain", "Passed", "Info", "ToBeDone", "Skipped"}:
+        return {"error": "Unknown result"}
+    if not 1 <= limit <= 30:
+        return {"error": "limit must be between 1 and 30"}
+    matches = [item for item in detailed_catalog()[client] if item["result"] == result]
+    return {"client": client, "result": result, "total_matching_findings": len(matches), "returned_findings": matches[:limit], "truncated": len(matches) > limit}
+
+
+@mcp.tool()
+def get_executive_report(client: str) -> dict:
+    """Generate a source-linked Performance executive report using the explicit report policy."""
+    if client not in catalog():
+        return {"error": "Unknown client", "available_clients": sorted(catalog())}
+    if client not in detailed_catalog():
+        return {"error": "Detailed Performance report not found for client"}
+    return {"client": client, "report_markdown": build_report(client, catalog()[client], detailed_catalog()[client], load_policy())}
+
+
 if __name__ == "__main__":
     catalog()  # Fail on startup if the source mount is missing or invalid.
+    load_policy()
     mcp.run(transport="streamable-http", host="0.0.0.0", port=8000)

@@ -1,8 +1,11 @@
 FROM python:3.12-slim
 
+ENV POETRY_VIRTUALENVS_IN_PROJECT=true
 WORKDIR /app
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir poetry==2.5.2
+COPY pyproject.toml poetry.lock ./
+RUN poetry install --no-root --only main --no-interaction
 COPY backend ./backend
+COPY config ./config
 
-CMD ["python", "-m", "backend.mcp_server"]
+CMD ["poetry", "run", "python", "-m", "backend.mcp_server"]

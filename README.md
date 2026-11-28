@@ -11,14 +11,33 @@ Este repositório configura o [LibreChat v0.8.9](https://github.com/LibreChat-AI
    - `CREDS_IV`: `openssl rand -hex 16`
    - `JWT_SECRET`: `openssl rand -hex 32`
    - `JWT_REFRESH_SECRET`: `openssl rand -hex 32`
-3. Execute `docker compose up -d --build`.
-4. Abra <http://localhost:3080> e crie a primeira conta.
-5. No LibreChat, informe sua chave da Gemini API ao selecionar o provedor Google. O acesso ao Gemini CLI não é usado como credencial da aplicação.
-6. Na conversa, habilite o servidor MCP **Fingerprint KPIs** no menu de ferramentas e selecione um modelo Gemini com suporte a ferramentas.
+3. Crie `APP_DATA_DIR/fingerprint` e copie para lá os arquivos XLSX e DOCX dos clientes. Para Resnick, os nomes esperados são `Cliente Resnick - todos os KPIs.xlsx` e `Cliente Resnick_Performance_Detailed_AllResults_English.docx`.
+4. Execute `docker compose up -d --build`.
+5. Abra <http://localhost:3080> e crie a primeira conta.
+6. No LibreChat, informe sua chave da Gemini API ao selecionar o provedor Google. O acesso ao Gemini CLI não é usado como credencial da aplicação.
+7. Na conversa, habilite o servidor MCP **Fingerprint KPIs** no menu de ferramentas e selecione um modelo Gemini com suporte a ferramentas.
 
 Para verificar a integração, pergunte: **"Liste os clientes disponíveis e mostre os KPIs de Performance com resultado Error para Resnick, citando arquivo, aba e linha de origem."** A resposta deve indicar 9 KPIs de Performance com Error para Resnick; a contagem de dispositivos é uma métrica separada.
 
-A configuração atual publica a porta 3080 em todas as interfaces. Contas, conversas, uploads e MongoDB persistem em subdiretórios de `APP_DATA_DIR`; `docker compose up -d --build` preserva esses dados. Faça backup desse diretório para conservar o estado entre servidores. Antes de compartilhar a instância fora de uma rede confiável, configure HTTPS e controle de cadastro e acesso.
+Para gerar o primeiro resumo, peça: **"Use a ferramenta get_executive_report para Resnick e mostre o relatório retornado sem alterar os números nem as recomendações."**
+
+A configuração atual publica a porta 3080 em todas as interfaces. Contas, conversas, uploads, MongoDB, arquivos Fingerprint e relatórios exportados persistem em subdiretórios de `APP_DATA_DIR`; `docker compose up -d --build` preserva esses dados. Faça backup desse diretório para conservar o estado entre servidores. Antes de compartilhar a instância fora de uma rede confiável, configure HTTPS e controle de cadastro e acesso.
+
+Para exportar o resumo de Resnick pelo contêiner que já executa o MCP, use `docker compose exec -T fingerprint poetry run python -m backend.report Resnick`. O arquivo será gravado em `APP_DATA_DIR/reports/resnick-executive.md`. Ao substituir arquivos Fingerprint, reinicie o serviço com `docker compose restart fingerprint` para atualizar o catálogo em memória.
+
+## Testar e validar
+
+Execute estes comandos na raiz do repositório, depois de copiar os arquivos para `APP_DATA_DIR/fingerprint`:
+
+```sh
+docker compose up -d --build
+docker compose ps
+docker compose run --rm -T -v "$PWD/tests:/app/tests:ro" fingerprint poetry run python -m unittest discover -s tests
+docker compose exec -T fingerprint poetry run python -m backend.report Resnick
+docker compose exec -T fingerprint test -s /data/reports/resnick-executive.md
+```
+
+O esperado é ver `chat`, `fingerprint` e `mongodb` ativos, três testes com `OK` e o arquivo `APP_DATA_DIR/reports/resnick-executive.md` não vazio. No relatório, Resnick deve ter 306 KPIs registrados e 9 resultados `Error` em Performance. Para validar o fluxo completo com Gemini, habilite **Fingerprint KPIs** no LibreChat e use a pergunta de exemplo acima; confira os números e as fontes contra o arquivo exportado.
 
 ## Atualizar após alterações no repositório
 
@@ -26,16 +45,18 @@ No servidor, dentro do clone configurado com `.env`, execute `bash scripts/updat
 
 ## Dados e limite desta etapa
 
-O LibreChat usa um servidor MCP próprio e somente leitura para consultar os três arquivos de KPIs. Os arquivos são montados no contêiner `fingerprint` como somente leitura e não são copiados para o repositório ou para a imagem Docker. A origem de cada KPI inclui arquivo, aba e linha. Se os arquivos estiverem em outro lugar, defina `FINGERPRINT_SOURCE_DIR` no `.env` com o caminho absoluto da pasta.
+O LibreChat usa um servidor MCP próprio e somente leitura para consultar os arquivos de KPIs. Eles ficam em `APP_DATA_DIR/fingerprint`, são montados no contêiner `fingerprint` como somente leitura e não são copiados para o repositório ou para a imagem Docker. A origem de cada KPI inclui arquivo, aba e linha.
 
-As ferramentas disponíveis são `list_clients` e `get_findings`. Elas ainda não consultam os relatórios DOCX, não criam um índice RAG e não geram relatórios técnicos validados. Ao usar Gemini, o conteúdo retornado pelas ferramentas pode ser enviado ao provedor do modelo. A instância atual não separa clientes por usuário: qualquer conta que acesse o MCP pode consultar os três conjuntos de KPIs.
+As ferramentas disponíveis são `list_clients`, `get_findings`, `get_detailed_findings` e `get_executive_report`. As duas últimas leem os relatórios detalhados de Performance (DOCX) e devolvem achados e recomendações com referência ao arquivo e ao parágrafo XML. O resumo executivo combina os indicadores das planilhas com até cinco ações de Performance. A ordem de triagem e o limite de ações estão em [`config/report_policy.json`](config/report_policy.json); a regra é Error antes de Warning e, dentro de cada status, a ordem do relatório original. Essa ordem exige validação técnica antes de virar prioridade operacional.
 
-O primeiro passo da ingestão já pode ser executado localmente, sem enviar dados a um modelo:
+O resumo ainda não é um PDF de uma página, não usa índice vetorial, não interpreta outras seções dos DOCX e não estima potencial comercial ou business case. Esses resultados exigem dados e regras adicionais. Ao usar Gemini, o conteúdo retornado pelas ferramentas pode ser enviado ao provedor do modelo. A instância atual não separa clientes por usuário: qualquer conta que acesse o MCP pode consultar os três conjuntos de dados.
+
+Para executar a ingestão fora do Docker, use o ambiente Poetry da raiz do repositório:
 
 ```sh
-python3 -m pip install -r requirements.txt
-python3 -m backend.ingest "/caminho/Cliente Resnick - todos os KPIs.xlsx" > /tmp/resnick-kpis.json
-python3 -m unittest discover -s tests
+poetry install --no-root
+poetry run python -m backend.ingest "/caminho/Cliente Resnick - todos os KPIs.xlsx" > /tmp/resnick-kpis.json
+poetry run python -m unittest discover -s tests
 ```
 
 O importador lê a aba `Table of content`, preserva a origem de cada KPI e separa a contagem de KPIs da quantidade de dispositivos por resultado. KPIs sem status são marcados `NotReported`. O JSON é uma saída local de inspeção, não um índice RAG nem um relatório validado.
@@ -44,4 +65,4 @@ O importador lê a aba `Table of content`, preserva a origem de cada KPI e separ
 
 - **LibreChat em vez de Open WebUI:** a licença MIT permite adaptar e distribuir a interface comercialmente, desde que o aviso seja preservado. A licença atual do Open WebUI limita alterações de marca em certos cenários.
 - **Imagem versionada:** `v0.8.9`, sem `latest`.
-- **Stack mínima:** LibreChat, MongoDB e servidor MCP de consulta estruturada. A busca vetorial e os serviços de RAG do LibreChat ficam fora desta etapa porque os KPIs já são tabulares.
+- **Stack mínima:** LibreChat, MongoDB e servidor MCP de consulta estruturada. A busca vetorial e os serviços de RAG do LibreChat ficam fora desta etapa porque os KPIs são tabulares e os achados detalhados já vêm estruturados no relatório.

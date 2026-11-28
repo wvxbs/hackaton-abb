@@ -20,13 +20,16 @@ services:
     restart: unless-stopped
 
   fingerprint:
+    image: hackaton-abb-fingerprint:local
     build:
       context: .
       dockerfile: Dockerfile.fingerprint
     environment:
       FINGERPRINT_DIR: /data/fingerprint
+      REPORT_DIR: /data/reports
     volumes:
-      - ${FINGERPRINT_SOURCE_DIR:-../Hackaton}:/data/fingerprint:ro
+      - ${APP_DATA_DIR:-/srv/appdata/hackaton-abb}/fingerprint:/data/fingerprint:ro
+      - ${APP_DATA_DIR:-/srv/appdata/hackaton-abb}/reports:/data/reports
     restart: unless-stopped
 
   mongodb:
