@@ -50,6 +50,8 @@ O esperado é ver `chat`, `fingerprint` e `mongodb` ativos, sete testes com `OK`
 
 O backend lê as regras dos JSON. Para criar um agente salvo no LibreChat, use o Agent Builder e configure nome, modelo, temperatura, limite de saída, ferramenta MCP e frase inicial conforme o JSON; cole o Markdown correspondente nas instruções. Esses arquivos não criam agentes automaticamente na conta. Cada agente usa uma ferramenta principal que devolve dados já resumidos, para reduzir tokens e evitar que o modelo conte planilhas ou invente resultados. O modelo padrão é `gemini-3.5-flash-lite`, validado com chamadas MCP nesta instância; isso não é fine-tuning de pesos do modelo.
 
+O usuário pode complementar a análise com objetivos, restrições e observações escritos na conversa. As instruções dos agentes exigem que esses dados apareçam separados dos achados verificados do Fingerprint.
+
 No cenário comercial, a contagem de nós vem do resumo do DOCX de Performance e as oportunidades são **hipóteses internas** ligadas a KPIs `Error` com recomendação explícita. Os nomes de serviços ainda precisam de validação com o catálogo ABB. O business case permanece pendente de escopo, preço e impacto operacional; o MCP não calcula ROI com a amostra.
 
 ## Atualizar após alterações no repositório

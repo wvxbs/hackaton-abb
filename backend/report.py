@@ -37,7 +37,7 @@ def select_actions(kpis: dict, details: list[dict], policy: dict) -> list[tuple[
     ]
 
 
-def build_report(client: str, kpis: dict, details: list[dict], policy: dict) -> str:
+def build_report(client: str, kpis: dict, details: list[dict], overview: dict, policy: dict) -> str:
     actions = select_actions(kpis, details, policy)
 
     lines = [
@@ -50,6 +50,12 @@ def build_report(client: str, kpis: dict, details: list[dict], policy: dict) -> 
             for category, counts in kpis["by_category"].items()
         ],
         f"- Fonte dos indicadores: {kpis['source_file']}, aba Table of content",
+        f"- Nós reportados no relatório de Performance: {overview['reported_nodes']['value']}",
+        f"- Nós analisados: {overview['analyzed_nodes']['value']}",
+        f"- Dispositivos com coleta parcial: {overview['partially_collected']['value']}",
+        f"- Dispositivos não coletados: {overview['not_collected']['value']}",
+        f"- Fonte da cobertura: {overview['source_file']}, parágrafos XML "
+        + ", ".join(str(overview[key]["source_paragraph"]) for key in ("reported_nodes", "analyzed_nodes", "partially_collected", "not_collected")),
         "",
         "## Ações de Performance para triagem",
         f"Ordem definida em config/scenarios/executive.json: {', '.join(policy['statuses_for_action'])}; em cada status, ordem do relatório detalhado. A equipe técnica deve validar a prioridade e a aplicação das recomendações.",
@@ -71,7 +77,7 @@ def build_report(client: str, kpis: dict, details: list[dict], policy: dict) -> 
 if __name__ == "__main__":
     if len(sys.argv) != 2 or not re.fullmatch(r"[A-Za-z0-9_-]+", sys.argv[1]):
         raise SystemExit("Usage: python -m backend.report <client>")
-    from backend.detailed import read_details
+    from backend.detailed import read_details, read_overview
     from backend.ingest import read_kpis
 
     client = sys.argv[1]
@@ -81,5 +87,5 @@ if __name__ == "__main__":
     details = read_details(source_dir / f"Cliente {client}_Performance_Detailed_AllResults_English.docx")
     output_dir.mkdir(parents=True, exist_ok=True)
     output_path = output_dir / f"{client.lower()}-executive.md"
-    output_path.write_text(build_report(client, kpis, details, load_policy()) + "\n", encoding="utf-8")
+    output_path.write_text(build_report(client, kpis, details, read_overview(source_dir / f"Cliente {client}_Performance_Detailed_AllResults_English.docx"), load_policy()) + "\n", encoding="utf-8")
     print(output_path)

@@ -56,10 +56,12 @@ class DetailedReportTests(unittest.TestCase):
             {"kpi": "Disk Usage", "result": status, "finding": status, "nodes": "Node A", "recommendation": "Free space", "source": {"file": "report.docx", "paragraph": number}}
             for status, number in [("Warning", 9), ("Error", 2)]
         ]
-        report = build_report("Test", data, details, load_policy())
+        overview = {"source_file": "report.docx", **{name: {"value": value, "source_paragraph": position} for name, value, position in (("reported_nodes", 75, 2), ("analyzed_nodes", 71, 4), ("partially_collected", 14, 6), ("not_collected", 4, 8))}}
+        report = build_report("Test", data, details, overview, load_policy())
         self.assertLess(report.index("1. Disk Usage — Error"), report.index("2. Disk Usage — Warning"))
         self.assertIn("kpis.xlsx, aba Table of content, linha 42", report)
         self.assertIn("report.docx, parágrafo XML 2", report)
+        self.assertIn("Nós reportados no relatório de Performance: 75", report)
 
 
 if __name__ == "__main__":

@@ -100,9 +100,9 @@ def get_executive_report(client: str) -> dict:
     """Generate a source-linked Performance executive report using the explicit report policy."""
     if client not in catalog():
         return {"error": "Unknown client", "available_clients": sorted(catalog())}
-    if client not in detailed_catalog():
+    if client not in detailed_catalog() or client not in overview_catalog():
         return {"error": "Detailed Performance report not found for client"}
-    return {"client": client, "report_markdown": build_report(client, catalog()[client], detailed_catalog()[client], load_policy())}
+    return {"client": client, "report_markdown": build_report(client, catalog()[client], detailed_catalog()[client], overview_catalog()[client], load_policy())}
 
 
 @mcp.tool()
