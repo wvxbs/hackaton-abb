@@ -1,0 +1,13 @@
+{
+  "id": "analysis",
+  "title": "Análise técnica Fingerprint",
+  "model": "gemini-3.5-flash-lite",
+  "temperature": 0,
+  "max_output_tokens": 700,
+  "conversation_starter": "Analise os principais achados de Resnick e cite as linhas de origem.",
+  "tool": "get_technical_analysis",
+  "prompt": "prompts/analysis.md",
+  "status_order": ["Error", "Warning"],
+  "category_order": ["Security", "Performance", "Software"],
+  "max_findings_per_category": 3
+}

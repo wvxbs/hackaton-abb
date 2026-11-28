@@ -1,5 +1,0 @@
-{
-  "version": 1,
-  "statuses_for_action": ["Error", "Warning"],
-  "max_actions": 5
-}

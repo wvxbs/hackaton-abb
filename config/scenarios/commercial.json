@@ -1,0 +1,29 @@
+{
+  "id": "commercial",
+  "title": "Estratégia comercial interna",
+  "model": "gemini-3.5-flash-lite",
+  "temperature": 0,
+  "max_output_tokens": 900,
+  "conversation_starter": "Prepare a pauta comercial interna para Resnick.",
+  "tool": "get_commercial_strategy",
+  "prompt": "prompts/commercial.md",
+  "max_opportunities": 3,
+  "hypotheses": [
+    {
+      "kpi": "System Disk Utilization, xA",
+      "theme": "Capacidade de armazenamento",
+      "service_to_qualify": "Avaliação técnica da capacidade de armazenamento"
+    },
+    {
+      "kpi": "DNS Server Automatic Registration, xA",
+      "theme": "Configuração DNS e rede",
+      "service_to_qualify": "Revisão técnica de DNS e rede"
+    },
+    {
+      "kpi": "Time synchronization Quality, xA",
+      "theme": "Sincronização de tempo",
+      "service_to_qualify": "Avaliação técnica da sincronização de tempo"
+    }
+  ],
+  "business_case_missing_inputs": ["escopo confirmado", "serviço ABB aplicável", "horas e preço", "custo ou impacto operacional do cliente"]
+}

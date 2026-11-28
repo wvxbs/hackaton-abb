@@ -6,9 +6,10 @@ from pathlib import Path
 
 from mcp.server import MCPServer
 
-from backend.detailed import read_details
+from backend.detailed import read_details, read_overview
 from backend.ingest import read_kpis
 from backend.report import build_report, load_policy
+from backend.scenarios import commercial_strategy, load_setup, technical_analysis
 
 
 DATA_DIR = Path(os.environ.get("FINGERPRINT_DIR", "/data/fingerprint"))
@@ -28,6 +29,15 @@ def detailed_catalog() -> dict[str, list[dict]]:
     files = sorted(DATA_DIR.glob("Cliente *_Performance_Detailed_AllResults_English.docx"))
     return {
         path.name.split("_", 1)[0].removeprefix("Cliente "): read_details(path)
+        for path in files
+    }
+
+
+@lru_cache(maxsize=1)
+def overview_catalog() -> dict[str, dict]:
+    files = sorted(DATA_DIR.glob("Cliente *_Performance_Detailed_AllResults_English.docx"))
+    return {
+        path.name.split("_", 1)[0].removeprefix("Cliente "): read_overview(path)
         for path in files
     }
 
@@ -95,7 +105,27 @@ def get_executive_report(client: str) -> dict:
     return {"client": client, "report_markdown": build_report(client, catalog()[client], detailed_catalog()[client], load_policy())}
 
 
+@mcp.tool()
+def get_technical_analysis(client: str) -> dict:
+    """Scenario 1: compact KPI counts and source rows for technical triage."""
+    if client not in catalog():
+        return {"error": "Unknown client", "available_clients": sorted(catalog())}
+    return technical_analysis(client, catalog()[client], load_setup("analysis"))
+
+
+@mcp.tool()
+def get_commercial_strategy(client: str) -> dict:
+    """Scenario 3: internal commercial hypotheses grounded in Fingerprint evidence; no invented business case."""
+    if client not in catalog():
+        return {"error": "Unknown client", "available_clients": sorted(catalog())}
+    if client not in detailed_catalog() or client not in overview_catalog():
+        return {"error": "Detailed Performance report not found for client"}
+    return commercial_strategy(client, catalog()[client], detailed_catalog()[client], overview_catalog()[client], load_setup("commercial"))
+
+
 if __name__ == "__main__":
     catalog()  # Fail on startup if the source mount is missing or invalid.
     load_policy()
+    for scenario in ("analysis", "executive", "commercial"):
+        load_setup(scenario)
     mcp.run(transport="streamable-http", host="0.0.0.0", port=8000)

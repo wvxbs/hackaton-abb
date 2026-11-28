@@ -37,7 +37,19 @@ docker compose exec -T fingerprint poetry run python -m backend.report Resnick
 docker compose exec -T fingerprint test -s /data/reports/resnick-executive.md
 ```
 
-O esperado é ver `chat`, `fingerprint` e `mongodb` ativos, três testes com `OK` e o arquivo `APP_DATA_DIR/reports/resnick-executive.md` não vazio. No relatório, Resnick deve ter 306 KPIs registrados e 9 resultados `Error` em Performance. Para validar o fluxo completo com Gemini, habilite **Fingerprint KPIs** no LibreChat e use a pergunta de exemplo acima; confira os números e as fontes contra o arquivo exportado.
+O esperado é ver `chat`, `fingerprint` e `mongodb` ativos, seis testes com `OK` e o arquivo `APP_DATA_DIR/reports/resnick-executive.md` não vazio. No relatório, Resnick deve ter 306 KPIs registrados e 9 resultados `Error` em Performance. Para validar o fluxo completo com Gemini, habilite **Fingerprint KPIs** no LibreChat e use a pergunta de exemplo acima; confira os números e as fontes contra o arquivo exportado.
+
+## Três cenários do hackathon
+
+| Entrega | Ferramenta MCP | Configuração | Instruções do agente |
+| --- | --- | --- | --- |
+| Ferramenta de análise técnica | `get_technical_analysis` | [`analysis.json`](config/scenarios/analysis.json) | [`analysis.md`](prompts/analysis.md) |
+| Resumo executivo para o cliente | `get_executive_report` | [`executive.json`](config/scenarios/executive.json) | [`executive.md`](prompts/executive.md) |
+| Estratégia comercial interna | `get_commercial_strategy` | [`commercial.json`](config/scenarios/commercial.json) | [`commercial.md`](prompts/commercial.md) |
+
+O backend lê as regras dos JSON. Para criar um agente salvo no LibreChat, use o Agent Builder e configure nome, modelo, temperatura, limite de saída, ferramenta MCP e frase inicial conforme o JSON; cole o Markdown correspondente nas instruções. Esses arquivos não criam agentes automaticamente na conta. Cada agente usa uma ferramenta principal que devolve dados já resumidos, para reduzir tokens e evitar que o modelo conte planilhas ou invente resultados. O modelo padrão é `gemini-3.5-flash-lite`, validado com chamadas MCP nesta instância; isso não é fine-tuning de pesos do modelo.
+
+No cenário comercial, a contagem de nós vem do resumo do DOCX de Performance e as oportunidades são **hipóteses internas** ligadas a KPIs `Error` com recomendação explícita. Os nomes de serviços ainda precisam de validação com o catálogo ABB. O business case permanece pendente de escopo, preço e impacto operacional; o MCP não calcula ROI com a amostra.
 
 ## Atualizar após alterações no repositório
 
@@ -47,7 +59,7 @@ No servidor, dentro do clone configurado com `.env`, execute `bash scripts/updat
 
 O LibreChat usa um servidor MCP próprio e somente leitura para consultar os arquivos de KPIs. Eles ficam em `APP_DATA_DIR/fingerprint`, são montados no contêiner `fingerprint` como somente leitura e não são copiados para o repositório ou para a imagem Docker. A origem de cada KPI inclui arquivo, aba e linha.
 
-As ferramentas disponíveis são `list_clients`, `get_findings`, `get_detailed_findings` e `get_executive_report`. As duas últimas leem os relatórios detalhados de Performance (DOCX) e devolvem achados e recomendações com referência ao arquivo e ao parágrafo XML. O resumo executivo combina os indicadores das planilhas com até cinco ações de Performance. A ordem de triagem e o limite de ações estão em [`config/report_policy.json`](config/report_policy.json); a regra é Error antes de Warning e, dentro de cada status, a ordem do relatório original. Essa ordem exige validação técnica antes de virar prioridade operacional.
+As ferramentas disponíveis incluem consultas pontuais e as três ferramentas dos cenários. `get_detailed_findings` e `get_executive_report` leem os relatórios detalhados de Performance (DOCX) e devolvem achados e recomendações com referência ao arquivo e ao parágrafo XML. O resumo executivo combina os indicadores das planilhas com até cinco ações de Performance. A ordem de triagem e o limite de ações estão em [`config/scenarios/executive.json`](config/scenarios/executive.json); a regra é Error antes de Warning e, dentro de cada status, a ordem do relatório original. Essa ordem exige validação técnica antes de virar prioridade operacional.
 
 O resumo ainda não é um PDF de uma página, não usa índice vetorial, não interpreta outras seções dos DOCX e não estima potencial comercial ou business case. Esses resultados exigem dados e regras adicionais. Ao usar Gemini, o conteúdo retornado pelas ferramentas pode ser enviado ao provedor do modelo. A instância atual não separa clientes por usuário: qualquer conta que acesse o MCP pode consultar os três conjuntos de dados.
 

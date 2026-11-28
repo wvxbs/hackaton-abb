@@ -10,15 +10,37 @@ RESULTS = {"Error", "Warning", "Uncertain", "Passed", "Info", "ToBeDone", "Skipp
 FIELDS = {"Nodes", "Finding", "Explanation", "Recommendation", "Impact", "Reference"}
 
 
-def read_details(path: Path) -> list[dict]:
+def paragraphs(path: Path) -> list[tuple[int, str]]:
     with ZipFile(path) as archive:
         document = ElementTree.fromstring(archive.read("word/document.xml"))
 
-    paragraphs = []
+    result = []
     for number, paragraph in enumerate(document.findall(".//w:p", NS), start=1):
         text = "".join(node.text or "" for node in paragraph.findall(".//w:t", NS)).strip()
         if text:
-            paragraphs.append((number, text))
+            result.append((number, text))
+    return result
+
+
+def read_overview(path: Path) -> dict:
+    lines = paragraphs(path)
+    labels = {
+        "Number of nodes": "reported_nodes",
+        "Analyzed nodes": "analyzed_nodes",
+        "Devices partially collected": "partially_collected",
+        "Devices not collected": "not_collected",
+    }
+    overview = {"source_file": path.name}
+    for index, (number, text) in enumerate(lines[:-1]):
+        if text in labels and lines[index + 1][1].isdigit():
+            overview[labels[text]] = {"value": int(lines[index + 1][1]), "source_paragraph": lines[index + 1][0]}
+    if set(overview) != {"source_file", *labels.values()}:
+        raise ValueError(f"Incomplete node overview in {path.name}")
+    return overview
+
+
+def read_details(path: Path) -> list[dict]:
+    lines = paragraphs(path)
 
     records = []
     kpi = None
@@ -29,7 +51,7 @@ def read_details(path: Path) -> list[dict]:
         if record and record.get("finding"):
             records.append(record)
 
-    for number, text in paragraphs:
+    for number, text in lines:
         if "\ue000" <= text[0] <= "\uf8ff" and text[1:3] == "  ":
             finish()
             kpi = text[3:].strip()

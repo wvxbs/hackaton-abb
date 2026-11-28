@@ -7,12 +7,13 @@ import sys
 from pathlib import Path
 
 
-POLICY_PATH = Path(__file__).parents[1] / "config" / "report_policy.json"
+POLICY_PATH = Path(__file__).parents[1] / "config" / "scenarios" / "executive.json"
 
 
 def load_policy() -> dict:
     policy = json.loads(POLICY_PATH.read_text())
-    if policy.get("version") != 1 or policy.get("statuses_for_action") != ["Error", "Warning"]:
+    order = policy.get("statuses_for_action")
+    if policy.get("version") != 1 or not isinstance(order, list) or not order or len(order) != len(set(order)) or set(order) - {"Error", "Warning"}:
         raise ValueError("Unsupported report policy")
     if not isinstance(policy.get("max_actions"), int) or not 1 <= policy["max_actions"] <= 30:
         raise ValueError("max_actions must be between 1 and 30")
@@ -47,7 +48,7 @@ def build_report(client: str, kpis: dict, details: list[dict], policy: dict) -> 
         f"- Fonte dos indicadores: {kpis['source_file']}, aba Table of content",
         "",
         "## Ações de Performance para triagem",
-        "Ordem definida em config/report_policy.json: Error antes de Warning; em cada status, ordem do relatório detalhado. A equipe técnica deve validar a prioridade e a aplicação das recomendações.",
+        f"Ordem definida em config/scenarios/executive.json: {', '.join(policy['statuses_for_action'])}; em cada status, ordem do relatório detalhado. A equipe técnica deve validar a prioridade e a aplicação das recomendações.",
         "",
     ]
     for position, detail in enumerate(actions[:policy["max_actions"]], start=1):
