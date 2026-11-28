@@ -29,6 +29,7 @@ mcpServers:
   fingerprint:
     title: "Fingerprint KPIs"
     description: "Consultas de KPIs com referência ao arquivo e à linha de origem."
+    chatMenu: false
     type: streamable-http
     url: "http://fingerprint:8000/mcp"
     headers:

@@ -2,6 +2,8 @@
 
 Este repositório configura o [LibreChat v0.8.9](https://github.com/LibreChat-AI/LibreChat/releases/tag/v0.8.9) como interface do produto. O código da interface permanece no projeto original; aqui ficam somente as escolhas de implantação e apresentação, para que sejam fáceis de revisar. A licença MIT e seu aviso estão em [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
+O fluxo de ingestão, recuperação e geração está descrito em [`docs/data-flow.md`](docs/data-flow.md).
+
 ## Iniciar localmente
 
 1. Copie `.env.example` para `.env`.
