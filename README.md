@@ -6,16 +6,11 @@ O fluxo de ingestão, recuperação e geração está descrito em [`docs/data-fl
 
 ## Iniciar localmente
 
-1. Copie `.env.example` para `.env`.
+1. Execute `bash scripts/update.sh --init`. Ele cria o `.env` a partir de `.env.example` se necessário e gera os cinco segredos vazios. Nas execuções seguintes, preserva os valores existentes.
    No servidor, mantenha `APP_DATA_DIR=/srv/appdata/hackaton-abb`. Em outra máquina, defina um caminho absoluto gravável para o diretório persistente. `PORT` é a porta publicada no host; dentro do Compose, LibreChat continua em `chat:3080`, Fingerprint em `fingerprint:8000` e MongoDB em `mongodb:27017`. No homelab, por exemplo, use `PORT=10000` e `PUBLIC_BASE_URL=http://NOME-TAILSCALE:10000` (ou a URL HTTPS do proxy). A URL pública deve ser alcançável pelos navegadores dos usuários; ela não é usada para a comunicação entre contêineres.
-2. Gere os cinco segredos antes de iniciar:
-   - `CREDS_KEY`: `openssl rand -hex 32`
-   - `CREDS_IV`: `openssl rand -hex 16`
-   - `JWT_SECRET`: `openssl rand -hex 32`
-   - `JWT_REFRESH_SECRET`: `openssl rand -hex 32`
-   - `FINGERPRINT_BRIDGE_TOKEN`: gere localmente com `openssl rand -hex 32` e cole o resultado no `.env`. Cada membro pode usar um valor próprio; o Compose o compartilha entre LibreChat e Fingerprint nessa instalação. Não envie o `.env` ao grupo.
+2. Ajuste no `.env` a `GOOGLE_KEY`, `APP_DATA_DIR` e, se necessário, `PORT` e `PUBLIC_BASE_URL`. Não envie o `.env` ao grupo; cada membro terá segredos próprios.
 3. Crie `APP_DATA_DIR/fingerprint` e copie para lá os arquivos XLSX e DOCX dos clientes. Para Resnick, os nomes esperados são `Cliente Resnick - todos os KPIs.xlsx` e `Cliente Resnick_Performance_Detailed_AllResults_English.docx`.
-4. Execute `docker compose up -d --build`.
+4. Execute `bash scripts/update.sh` novamente após copiar os arquivos.
 5. Abra <http://localhost:3080> e crie a primeira conta.
 6. No LibreChat, informe sua chave da Gemini API ao selecionar o provedor Google. O acesso ao Gemini CLI não é usado como credencial da aplicação.
 7. Abra um novo chat com **Diagnóstico Fingerprint**. A especificação do modelo seleciona o Gemini Flash-Lite, habilita o MCP e os Artifacts por padrão.
@@ -69,7 +64,7 @@ No cenário comercial, a contagem de nós vem do resumo do DOCX de Performance e
 
 ## Atualizar após alterações no repositório
 
-No servidor, dentro do clone configurado com `.env`, execute `bash scripts/update.sh`. O script faz `git pull --ff-only`, valida o Compose, reconstrói a imagem do servidor Fingerprint e recria os serviços alterados. Se o pull falhar por alterações locais, resolva-as antes de repetir; o script não descarta arquivos nem remove volumes.
+No servidor, execute `bash scripts/update.sh`. O script faz `git pull --ff-only`, cria `.env` se necessário, preenche somente os segredos ausentes ou vazios, valida o Compose, reconstrói a imagem do servidor Fingerprint e recria os serviços alterados. Ele nunca gira um segredo já preenchido. Se o pull falhar por alterações locais, resolva-as antes de repetir; o script não descarta arquivos nem remove volumes.
 
 ## Dados e limite desta etapa
 
