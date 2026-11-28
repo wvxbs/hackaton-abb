@@ -5,20 +5,30 @@ Este repositório configura o [LibreChat v0.8.9](https://github.com/LibreChat-AI
 ## Iniciar localmente
 
 1. Copie `.env.example` para `.env`.
+   No servidor, mantenha `APP_DATA_DIR=/srv/appdata/hackaton-abb`. Em outra máquina, defina um caminho absoluto gravável para o diretório persistente.
 2. Gere os quatro segredos antes de iniciar:
    - `CREDS_KEY`: `openssl rand -hex 32`
    - `CREDS_IV`: `openssl rand -hex 16`
    - `JWT_SECRET`: `openssl rand -hex 32`
    - `JWT_REFRESH_SECRET`: `openssl rand -hex 32`
-3. Execute `docker compose up -d`.
+3. Execute `docker compose up -d --build`.
 4. Abra <http://localhost:3080> e crie a primeira conta.
 5. No LibreChat, informe sua chave da Gemini API ao selecionar o provedor Google. O acesso ao Gemini CLI não é usado como credencial da aplicação.
+6. Na conversa, habilite o servidor MCP **Fingerprint KPIs** no menu de ferramentas e selecione um modelo Gemini com suporte a ferramentas.
 
-O serviço escuta apenas em `127.0.0.1`. Os dados persistem em volumes do Docker. Esta configuração é para desenvolvimento local; antes de publicar, configure HTTPS, acesso de usuários e segredos próprios do ambiente.
+Para verificar a integração, pergunte: **"Liste os clientes disponíveis e mostre os KPIs de Performance com resultado Error para Resnick, citando arquivo, aba e linha de origem."** A resposta deve indicar 9 KPIs de Performance com Error para Resnick; a contagem de dispositivos é uma métrica separada.
 
-## Limite desta etapa
+A configuração atual publica a porta 3080 em todas as interfaces. Contas, conversas, uploads e MongoDB persistem em subdiretórios de `APP_DATA_DIR`; `docker compose up -d --build` preserva esses dados. Faça backup desse diretório para conservar o estado entre servidores. Antes de compartilhar a instância fora de uma rede confiável, configure HTTPS e controle de cadastro e acesso.
 
-O LibreChat oferece chat e autenticação. **Nenhum Fingerprint está conectado ao chat e nenhuma resposta técnica é gerada a partir dos arquivos ainda.** A próxima integração será um backend próprio para consultas auditáveis e geração de relatórios; seus dados não devem ser inferidos de uploads livres no chat.
+## Atualizar após alterações no repositório
+
+No servidor, dentro do clone configurado com `.env`, execute `bash scripts/update.sh`. O script faz `git pull --ff-only`, valida o Compose, reconstrói a imagem do servidor Fingerprint e recria os serviços alterados. Se o pull falhar por alterações locais, resolva-as antes de repetir; o script não descarta arquivos nem remove volumes.
+
+## Dados e limite desta etapa
+
+O LibreChat usa um servidor MCP próprio e somente leitura para consultar os três arquivos de KPIs. Os arquivos são montados no contêiner `fingerprint` como somente leitura e não são copiados para o repositório ou para a imagem Docker. A origem de cada KPI inclui arquivo, aba e linha. Se os arquivos estiverem em outro lugar, defina `FINGERPRINT_SOURCE_DIR` no `.env` com o caminho absoluto da pasta.
+
+As ferramentas disponíveis são `list_clients` e `get_findings`. Elas ainda não consultam os relatórios DOCX, não criam um índice RAG e não geram relatórios técnicos validados. Ao usar Gemini, o conteúdo retornado pelas ferramentas pode ser enviado ao provedor do modelo. A instância atual não separa clientes por usuário: qualquer conta que acesse o MCP pode consultar os três conjuntos de KPIs.
 
 O primeiro passo da ingestão já pode ser executado localmente, sem enviar dados a um modelo:
 
@@ -34,4 +44,4 @@ O importador lê a aba `Table of content`, preserva a origem de cada KPI e separ
 
 - **LibreChat em vez de Open WebUI:** a licença MIT permite adaptar e distribuir a interface comercialmente, desde que o aviso seja preservado. A licença atual do Open WebUI limita alterações de marca em certos cenários.
 - **Imagem versionada:** `v0.8.9`, sem `latest`.
-- **Stack mínima:** LibreChat e MongoDB. A busca vetorial e os serviços de RAG do LibreChat ficam fora desta etapa porque a aplicação terá uma ingestão estruturada própria.
+- **Stack mínima:** LibreChat, MongoDB e servidor MCP de consulta estruturada. A busca vetorial e os serviços de RAG do LibreChat ficam fora desta etapa porque os KPIs já são tabulares.

@@ -12,20 +12,26 @@ services:
       CONFIG_PATH: /app/librechat.yaml
     volumes:
       - ./librechat.yaml:/app/librechat.yaml:ro
-      - chat_data:/app/data
-      - chat_uploads:/app/uploads
+      - ${APP_DATA_DIR:-/srv/appdata/hackaton-abb}/librechat-data:/app/data
+      - ${APP_DATA_DIR:-/srv/appdata/hackaton-abb}/uploads:/app/uploads
     depends_on:
       - mongodb
+      - fingerprint
+    restart: unless-stopped
+
+  fingerprint:
+    build:
+      context: .
+      dockerfile: Dockerfile.fingerprint
+    environment:
+      FINGERPRINT_DIR: /data/fingerprint
+    volumes:
+      - ${FINGERPRINT_SOURCE_DIR:-../Hackaton}:/data/fingerprint:ro
     restart: unless-stopped
 
   mongodb:
     image: mongo:8.0.20
     command: mongod --noauth
     volumes:
-      - mongo_data:/data/db
+      - ${APP_DATA_DIR:-/srv/appdata/hackaton-abb}/mongodb:/data/db
     restart: unless-stopped
-
-volumes:
-  chat_data:
-  chat_uploads:
-  mongo_data:
