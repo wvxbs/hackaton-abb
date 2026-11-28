@@ -27,12 +27,14 @@ services:
     environment:
       FINGERPRINT_DIR: /data/fingerprint
       REPORT_DIR: /data/reports
+      BRANDING_DIR: /data/branding
       LIBRECHAT_UPLOAD_DIR: /data/uploads
       MONGO_URI: mongodb://mongodb:27017/LibreChat
       FINGERPRINT_BRIDGE_TOKEN: ${FINGERPRINT_BRIDGE_TOKEN:?Set FINGERPRINT_BRIDGE_TOKEN in .env}
     volumes:
       - ${APP_DATA_DIR:-/srv/appdata/hackaton-abb}/fingerprint:/data/fingerprint:ro
       - ${APP_DATA_DIR:-/srv/appdata/hackaton-abb}/reports:/data/reports
+      - ${APP_DATA_DIR:-/srv/appdata/hackaton-abb}/branding:/data/branding:ro
       - ${APP_DATA_DIR:-/srv/appdata/hackaton-abb}/uploads:/data/uploads:ro
     depends_on:
       - mongodb

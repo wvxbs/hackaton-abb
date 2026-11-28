@@ -7,10 +7,11 @@ from pathlib import Path
 from zipfile import BadZipFile
 
 from mcp.server import MCPServer
-from mcp.server.mcpserver import Context
+from mcp.server.mcpserver import Context, Image
 from pymongo import MongoClient
 from pymongo.errors import PyMongoError
 
+from backend.branding import client_root, load_branding, reference_path
 from backend.detailed import read_details, read_overview
 from backend.html_report import load_theme, render_report
 from backend.ingest import read_kpis
@@ -122,13 +123,18 @@ def get_technical_analysis(client: str) -> dict:
 
 
 @mcp.tool()
-def get_commercial_strategy(client: str) -> dict:
-    """Scenario 3: internal commercial hypotheses grounded in Fingerprint evidence; no invented business case."""
+def get_commercial_strategy(client: str, offer_hours: float | None = None, hourly_rate: float | None = None,
+                            downtime_hours: float | None = None, downtime_cost_per_hour: float | None = None) -> dict:
+    """Internal commercial evidence with optional seller-supplied hours and BRL cost scenarios."""
     if client not in catalog():
         return {"error": "Unknown client", "available_clients": sorted(catalog())}
     if client not in detailed_catalog() or client not in overview_catalog():
         return {"error": "Detailed Performance report not found for client"}
-    return commercial_strategy(client, catalog()[client], detailed_catalog()[client], overview_catalog()[client], load_setup("commercial"))
+    try:
+        return commercial_strategy(client, catalog()[client], detailed_catalog()[client], overview_catalog()[client], load_setup("commercial"),
+                                   offer_hours, hourly_rate, downtime_hours, downtime_cost_per_hour)
+    except ValueError as error:
+        return {"error": str(error)}
 
 
 @mcp.tool()
@@ -140,17 +146,47 @@ def get_dashboard_data(client: str) -> dict:
 
 
 @mcp.tool()
-def get_html_report(client: str, kind: str = "executive") -> dict:
+def get_visual_brief(client: str) -> dict:
+    """List the client's file-backed palette and visual references for chat Artifacts."""
+    try:
+        return load_branding(client)
+    except (ValueError, OSError) as error:
+        return {"error": str(error)}
+
+
+@mcp.tool()
+def get_visual_reference(client: str, filename: str):
+    """Read one declared client reference image as MCP image content for visual guidance."""
+    try:
+        brief = load_branding(client)
+        if filename not in {item["file"] for item in brief["references"]}:
+            return {"error": "Visual reference is not declared in the client brand file"}
+        return Image(path=reference_path(client_root(client), filename))
+    except (ValueError, OSError) as error:
+        return {"error": str(error)}
+
+
+@mcp.tool()
+def get_html_report(client: str, kind: str = "executive", offer_hours: float | None = None,
+                    hourly_rate: float | None = None, downtime_hours: float | None = None,
+                    downtime_cost_per_hour: float | None = None) -> dict:
     """Return an executive or internal commercial HTML report for a LibreChat Artifact."""
     if client not in catalog() or client not in detailed_catalog() or client not in overview_catalog():
         return {"error": "Unknown client or missing detailed report", "available_clients": sorted(catalog())}
     if kind not in {"executive", "commercial"}:
         return {"error": "Unknown HTML report kind"}
-    return {"client": client, "kind": kind, "html": render_report(kind, client, catalog()[client], detailed_catalog()[client], overview_catalog()[client], load_theme())}
+    try:
+        html = render_report(kind, client, catalog()[client], detailed_catalog()[client], overview_catalog()[client], load_theme(client),
+                             offer_hours, hourly_rate, downtime_hours, downtime_cost_per_hour)
+    except ValueError as error:
+        return {"error": str(error)}
+    return {"client": client, "kind": kind, "html": html}
 
 
 @mcp.tool()
-def analyze_attached_fingerprint(scenario: str, ctx: Context, client_label: str = "", reference_client: str = "") -> dict:
+def analyze_attached_fingerprint(scenario: str, ctx: Context, client_label: str = "", reference_client: str = "",
+                                 offer_hours: float | None = None, hourly_rate: float | None = None,
+                                 downtime_hours: float | None = None, downtime_cost_per_hour: float | None = None) -> dict:
     """Analyze the latest XLSX and optional DOCX attached in this LibreChat conversation.
 
     Valid scenarios: analysis, executive, commercial, dashboard, executive_html, commercial_html.
@@ -184,11 +220,19 @@ def analyze_attached_fingerprint(scenario: str, ctx: Context, client_label: str 
     elif "details" not in attached:
         return {"error": "Attach the matching Performance DOCX for this scenario", "client": client}
     elif scenario.endswith("_html"):
-        result = {"html": render_report(scenario.removesuffix("_html"), client, attached["kpis"], attached["details"], attached["overview"], load_theme())}
+        try:
+            result = {"html": render_report(scenario.removesuffix("_html"), client, attached["kpis"], attached["details"], attached["overview"], load_theme(client),
+                                            offer_hours, hourly_rate, downtime_hours, downtime_cost_per_hour)}
+        except ValueError as error:
+            return {"error": str(error)}
     elif scenario == "executive":
         result = {"client": client, "report_markdown": build_report(client, attached["kpis"], attached["details"], attached["overview"], load_policy())}
     else:
-        result = commercial_strategy(client, attached["kpis"], attached["details"], attached["overview"], load_setup("commercial"))
+        try:
+            result = commercial_strategy(client, attached["kpis"], attached["details"], attached["overview"], load_setup("commercial"),
+                                         offer_hours, hourly_rate, downtime_hours, downtime_cost_per_hour)
+        except ValueError as error:
+            return {"error": str(error)}
     return {"source_kind": attached["source_kind"], "scenario": scenario, "client": client,
             "available_reference_clients": sorted(catalog()),
             "comparison_to_installed_reference": comparison, "result": result}

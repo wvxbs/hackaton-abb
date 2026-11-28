@@ -28,6 +28,8 @@ Para analisar arquivos novos, anexe diretamente na mesma mensagem **um XLSX Fing
 
 Peça **"Monte um dashboard dos resultados de Resnick"** para gerar um Artifact visual a partir de `get_dashboard_data`. Peça **"Gere o relatório executivo HTML de Resnick"** para usar `get_html_report`; o tema é controlado por [`config/report_theme.json`](config/report_theme.json). As cinco cores são `brand`, `accent`, `background`, `surface` e `text`, em hexadecimal. Com arquivos anexados, os modos MCP correspondentes são `dashboard`, `executive_html` e `commercial_html`.
 
+Para identidade própria por cliente, crie `APP_DATA_DIR/branding/<cliente>/brand.json` a partir de [`config/brand.example.json`](config/brand.example.json) e coloque ali as imagens de referência declaradas no JSON. O MCP expõe somente referências visuais que existam como arquivos; o relatório HTML usa a paleta do cliente. Veja o formato e os limites em [`docs/data-flow.md`](docs/data-flow.md).
+
 A configuração atual publica a porta 3080 em todas as interfaces. Contas, conversas, uploads, MongoDB, arquivos Fingerprint e relatórios exportados persistem em subdiretórios de `APP_DATA_DIR`; `docker compose up -d --build` preserva esses dados. Faça backup desse diretório para conservar o estado entre servidores. Antes de compartilhar a instância fora de uma rede confiável, configure HTTPS e controle de cadastro e acesso.
 
 Para exportar o resumo de Resnick pelo contêiner que já executa o MCP, use `docker compose exec -T fingerprint poetry run python -m backend.report Resnick`. Para gerar o PDF de uma página, use `docker compose exec -T fingerprint poetry run python -m backend.onepage Resnick`. Para gerar HTML com o tema configurado, use `docker compose exec -T fingerprint poetry run python -m backend.html_report executive Resnick` ou troque `executive` por `commercial`. Os arquivos serão gravados em `APP_DATA_DIR/reports/`. Ao substituir arquivos Fingerprint, reinicie o serviço com `docker compose restart fingerprint` para atualizar o catálogo em memória.
@@ -46,7 +48,7 @@ docker compose exec -T fingerprint poetry run python -m backend.html_report exec
 docker compose exec -T fingerprint test -s /data/reports/resnick-executive.md
 ```
 
-O esperado é ver `chat`, `fingerprint` e `mongodb` ativos, doze testes com `OK` e os arquivos `APP_DATA_DIR/reports/resnick-executive.md` e `APP_DATA_DIR/reports/resnick-onepage.pdf`. O PDF é gerado de forma determinística e deve ter exatamente uma página. No relatório, Resnick deve ter 306 KPIs registrados e 9 resultados `Error` em Performance. Para validar o fluxo completo com Gemini, use a pergunta de exemplo acima; confira os números e as fontes contra o arquivo exportado.
+O esperado é ver `chat`, `fingerprint` e `mongodb` ativos, quatorze testes com `OK` e os arquivos `APP_DATA_DIR/reports/resnick-executive.md` e `APP_DATA_DIR/reports/resnick-onepage.pdf`. O PDF é gerado de forma determinística e deve ter exatamente uma página. No relatório, Resnick deve ter 306 KPIs registrados e 9 resultados `Error` em Performance. Para validar o fluxo completo com Gemini, use a pergunta de exemplo acima; confira os números e as fontes contra o arquivo exportado.
 
 ## Três cenários do hackathon
 
@@ -60,7 +62,7 @@ O backend lê as regras dos JSON. Para criar um agente salvo no LibreChat, use o
 
 O usuário pode complementar a análise com novos Fingerprints XLSX/DOCX e com objetivos, restrições e observações escritos na conversa. A base mista reúne arquivos instalados e anexos da conversa; o MCP recupera dados estruturados de ambos, com arquivo, aba/linha ou parágrafo de origem. O contexto livre aparece separado dos achados verificados, e a comparação exige uma referência instalada indicada pelo usuário. O LibreChat armazena os originais em `APP_DATA_DIR/uploads`, e o MCP acessa esse diretório somente para leitura, mediante token interno e vínculo com usuário e conversa. Para esses formatos, o LibreChat guarda o original para a ferramenta em vez de enviar o arquivo inteiro ao Gemini.
 
-No cenário comercial, a contagem de nós vem do resumo do DOCX de Performance e as oportunidades são **hipóteses internas** ligadas a KPIs `Error` com recomendação explícita. Os nomes de serviços ainda precisam de validação com o catálogo ABB. O business case permanece pendente de escopo, preço e impacto operacional; o MCP não calcula ROI com a amostra.
+No cenário comercial, a contagem de nós vem do resumo do DOCX de Performance e as oportunidades são **hipóteses internas** ligadas a KPIs `Error` ou `Warning` com recomendação explícita. Pesos configuráveis ordenam os desvios para revisão, sem afirmar risco ou custo medido. Pacotes de 10, 20 e 40 horas são exemplos; o vendedor escolhe as horas. A ferramenta calcula um valor de oferta e um cenário hipotético de custo de parada apenas quando o usuário fornece as entradas. Serviços, preços e impacto ainda precisam de validação; não há ROI comprovado na amostra.
 
 ## Atualizar após alterações no repositório
 

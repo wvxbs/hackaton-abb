@@ -1,6 +1,7 @@
 """Small, source-linked payloads for the three hackathon scenarios."""
 
 import json
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 
@@ -70,27 +71,61 @@ def dashboard_data(client: str, kpis: dict) -> dict:
     }
 
 
-def commercial_strategy(client: str, kpis: dict, details: list[dict], overview: dict, setup: dict) -> dict:
-    errors = [
+def commercial_terms(setup: dict, offer_hours=None, hourly_rate=None, downtime_hours=None, downtime_cost_per_hour=None) -> dict:
+    values = {"offer_hours": offer_hours, "hourly_rate": hourly_rate,
+              "downtime_hours": downtime_hours, "downtime_cost_per_hour": downtime_cost_per_hour}
+    parsed = {}
+    for name, value in values.items():
+        if value is None:
+            continue
+        try:
+            number = Decimal(str(value))
+        except InvalidOperation as error:
+            raise ValueError(f"Invalid commercial input: {name}") from error
+        if not number.is_finite() or number <= 0 or number > 1000000:
+            raise ValueError(f"Commercial input must be positive and finite: {name}")
+        parsed[name] = number
+    offer = parsed.get("offer_hours") * parsed.get("hourly_rate") if {"offer_hours", "hourly_rate"} <= parsed.keys() else None
+    impact = parsed.get("downtime_hours") * parsed.get("downtime_cost_per_hour") if {"downtime_hours", "downtime_cost_per_hour"} <= parsed.keys() else None
+    return {
+        "example_service_packages_hours": setup["example_service_packages_hours"],
+        "seller_supplied_inputs": {name: str(value) for name, value in parsed.items()},
+        "offer_value_brl": str(offer.quantize(Decimal("0.01"))) if offer is not None else None,
+        "hypothetical_downtime_cost_brl": str(impact.quantize(Decimal("0.01"))) if impact is not None else None,
+        "note": "Package hours are examples, not an automatic recommendation. Values are arithmetic scenarios from seller inputs, not Fingerprint findings or confirmed savings.",
+    }
+
+
+def commercial_strategy(client: str, kpis: dict, details: list[dict], overview: dict, setup: dict,
+                        offer_hours=None, hourly_rate=None, downtime_hours=None, downtime_cost_per_hour=None) -> dict:
+    candidates = [
         item for item in kpis["kpis"]
-        if item["category"] == "Performance" and item["result"] == "Error"
+        if item["category"] == "Performance" and item["result"] in setup["triage_weights"]["status"]
     ]
-    detailed_errors = {
-        item["kpi"]: item for item in details if item["result"] == "Error"
+    detailed = {
+        (item["kpi"], item["result"]): item for item in details
+        if item["result"] in setup["triage_weights"]["status"]
     }
     opportunities = []
-    errors.sort(key=lambda item: (-item["device_results"].get("Error", 0), item["source"]["row"]))
-    for kpi in errors:
-        detail = detailed_errors.get(kpi["name"])
+    for kpi in candidates:
+        detail = detailed.get((kpi["name"], kpi["result"]))
         if not detail or not detail.get("recommendation"):
             continue
+        devices = kpi["device_results"].get(kpi["result"], 0)
+        band = max((item["points"] for item in setup["triage_weights"]["affected_device_bands"] if devices >= item["minimum"]), default=0)
+        points = setup["triage_weights"]["status"][kpi["result"]] + setup["triage_weights"]["recommendation_present"] + band
         opportunities.append({
             "kpi": kpi["name"],
-            "affected_devices_with_error": kpi["device_results"].get("Error", 0),
+            "result": kpi["result"],
+            "affected_devices": devices,
+            "triage_points": points,
+            "point_breakdown": {"status": setup["triage_weights"]["status"][kpi["result"]],
+                                "recommendation": setup["triage_weights"]["recommendation_present"], "device_band": band},
             "finding": detail["finding"],
             "fingerprint_recommendation": detail["recommendation"],
             "sources": {"kpi": kpi["source"], "detail": detail["source"]},
         })
+    opportunities.sort(key=lambda item: (-item["triage_points"], item["sources"]["kpi"]["row"]))
 
     return {
         "scenario": "commercial",
@@ -98,6 +133,8 @@ def commercial_strategy(client: str, kpis: dict, details: list[dict], overview: 
         "audience": "ABB internal",
         "reported_nodes": overview,
         "opportunities_to_qualify": opportunities[:setup["max_opportunities"]],
+        "triage_method": "Illustrative, configurable points for commercial review; not a validated risk or cost score.",
+        "commercial_terms": commercial_terms(setup, offer_hours, hourly_rate, downtime_hours, downtime_cost_per_hour),
         "next_steps": [
             "Confirm the technical finding and affected assets with the customer.",
             "Match the intervention to an actual ABB service and define its scope.",

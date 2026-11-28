@@ -7,6 +7,7 @@
 | Referência instalada XLSX/DOCX | `APP_DATA_DIR/fingerprint` | Operador copia arquivos e reinicia `fingerprint` | Todos os usuários da instância |
 | Novo XLSX/DOCX | `APP_DATA_DIR/uploads` e metadados no MongoDB do LibreChat | Usuário anexa no campo da conversa | Usuário e conversa autenticados |
 | Objetivos e restrições | Histórico de mensagens do LibreChat | Usuário escreve no chat | Conversa |
+| Identidade visual | `APP_DATA_DIR/branding/<cliente>/brand.json` e imagens referenciadas | Operador salva paleta e arquivos de referência | Cliente na instância |
 
 O MCP nunca altera a referência instalada. O XLSX é lido pela aba `Table of content`: cada KPI guarda categoria, status, contagem separada de dispositivos e linha de origem. O DOCX de Performance fornece achados, recomendações, cobertura e parágrafos XML de origem. O backend valida layout e vínculo do arquivo ao usuário antes de consultar qualquer dado. O nome do anexo é apenas um rótulo de fonte; qualquer nome com extensão XLSX ou DOCX é aceito se o conteúdo for compatível. Para associar XLSX e DOCX, ao menos um nome de KPI precisa aparecer em ambos.
 
@@ -16,6 +17,15 @@ O MCP nunca altera a referência instalada. O XLSX é lido pela aba `Table of co
 2. Uma pergunta simples usa as ferramentas de consulta. Um pedido de dashboard usa `get_dashboard_data` ou `scenario=dashboard`; o MCP retorna dados compactos com fonte e o modelo monta a visualização.
 3. Um pedido de relatório HTML usa `get_html_report` ou `scenario=executive_html/commercial_html`. O HTML sai de um template auditável e do tema em `config/report_theme.json`; o modelo o apresenta como Artifact.
 4. A comparação com a referência instalada só ocorre quando `reference_client` é informado. O contexto livre do usuário permanece rotulado separadamente.
+5. Antes de criar um Artifact visual, o modelo consulta `get_visual_brief`. A ferramenta lista apenas imagens declaradas e existentes em arquivo. Quando precisa da aparência de uma referência, chama `get_visual_reference`, que retorna a imagem pelo MCP. O HTML usa a paleta do cliente quando ela existe.
+
+## Identidade visual por cliente
+
+Crie `APP_DATA_DIR/branding/resnick/brand.json` usando [`config/brand.example.json`](../config/brand.example.json) como ponto de partida. Para cada referência visual, salve a imagem no mesmo diretório (ou em subdiretório) e adicione um objeto `{"file":"layout.png","role":"layout","notes":"Descrição factual da composição"}` à lista `references`. São aceitos PNG, JPEG e WebP de até 5 MiB; o MCP rejeita caminhos fora da pasta, arquivos ausentes e mais de dez referências. As notas orientam o visual, mas não alteram regras nem números. Sem arquivo do cliente, vale a paleta padrão do produto e a lista de referências fica vazia.
+
+## Conversa comercial
+
+O arquivo [`config/scenarios/commercial.json`](../config/scenarios/commercial.json) contém pesos explícitos para status, recomendação e faixas de dispositivos afetados. A soma ordena candidatos para revisão comercial e **não** é medida validada de risco, custo ou esforço. Pacotes de 10, 20 e 40 horas são exemplos configuráveis. O vendedor escolhe quantas horas apresentar ao cliente. Valor da oferta (`horas × tarifa`) e custo hipotético de parada (`horas de parada × custo/hora`) só aparecem quando o usuário fornece as entradas; essas contas não constituem economia nem business case comprovado.
 
 Essa é uma forma de recuperação aumentada por ferramentas: a recuperação é estruturada, com fontes, e não depende de busca vetorial para contar KPIs. Um índice semântico só deve entrar se forem adicionados documentos livres em volume suficiente para exigir busca por trechos; os números de planilha continuarão na via estruturada.
 
