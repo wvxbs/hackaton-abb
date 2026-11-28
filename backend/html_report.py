@@ -1,0 +1,71 @@
+"""Source-linked HTML reports with a small, reviewable color theme."""
+
+import json
+import os
+import re
+import sys
+from html import escape
+from pathlib import Path
+
+from backend.report import load_policy, select_actions
+from backend.scenarios import commercial_strategy, load_setup
+
+
+THEME_PATH = Path(__file__).parents[1] / "config" / "report_theme.json"
+COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+
+def load_theme() -> dict:
+    theme = json.loads(THEME_PATH.read_text())
+    if set(theme) != {"brand", "accent", "background", "surface", "text"} or any(not isinstance(value, str) or not COLOR.fullmatch(value) for value in theme.values()):
+        raise ValueError("Invalid HTML report theme")
+    return theme
+
+
+def render_report(kind: str, client: str, kpis: dict, details: list[dict], overview: dict, theme: dict) -> str:
+    if kind not in {"executive", "commercial"}:
+        raise ValueError("Unknown HTML report kind")
+    e = lambda value: escape(str(value), quote=True)
+    css = ";".join(f"--{key}:{value}" for key, value in theme.items())
+    title = "Diagnóstico executivo" if kind == "executive" else "Pauta comercial interna"
+    rows = "".join(
+        f"<tr><th>{e(category)}</th><td>{e(counts.get('Error', 0))}</td><td>{e(counts.get('Warning', 0))}</td><td>{e(counts.get('Passed', 0))}</td></tr>"
+        for category, counts in kpis["by_category"].items()
+    )
+    if kind == "executive":
+        actions = select_actions(kpis, details, load_policy())[:load_policy()["max_actions"]]
+        cards = "".join(
+            f"<article><h3>{e(detail['kpi'])} · {e(detail['result'])}</h3>"
+            f"<p>{e(detail['finding'])}</p><p><strong>Recomendação Fingerprint:</strong> {e(detail['recommendation'])}</p>"
+            f"<small>Fontes: {e(kpi['source']['file'])}, linha {e(kpi['source']['row'])}; {e(detail['source']['file'])}, parágrafo {e(detail['source']['paragraph'])}</small></article>"
+            for detail, kpi in actions
+        )
+        note = "A ordem é para triagem e requer validação técnica antes de qualquer intervenção."
+    else:
+        strategy = commercial_strategy(client, kpis, details, overview, load_setup("commercial"))
+        cards = "".join(
+            f"<article><h3>{e(item['kpi'])}</h3><p>{e(item['finding'])}</p>"
+            f"<p><strong>Recomendação Fingerprint:</strong> {e(item['fingerprint_recommendation'])}</p>"
+            f"<small>Fontes: {e(item['sources']['kpi']['file'])}, linha {e(item['sources']['kpi']['row'])}; "
+            f"{e(item['sources']['detail']['file'])}, parágrafo {e(item['sources']['detail']['paragraph'])}</small></article>"
+            for item in strategy["opportunities_to_qualify"]
+        )
+        note = "Hipóteses comerciais a qualificar. Não há preço, economia ou ROI calculado nesta amostra."
+    return f"""<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{e(title)} — {e(client)}</title>
+<style>:root{{{css}}}*{{box-sizing:border-box}}body{{margin:0;background:var(--background);color:var(--text);font:16px/1.5 system-ui,sans-serif}}header{{background:var(--brand);color:white;padding:2rem max(1rem,calc((100vw - 960px)/2))}}main{{max-width:960px;margin:auto;padding:1.5rem}}h1{{margin:0}}h2{{color:var(--brand)}}.lead{{border-left:5px solid var(--accent);padding-left:1rem}}.grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1rem}}article,.panel{{background:var(--surface);padding:1.2rem;border-radius:12px;margin:1rem 0;box-shadow:0 1px 5px #0001}}article{{border-top:4px solid var(--accent)}}table{{border-collapse:collapse;width:100%}}th,td{{text-align:left;padding:.6rem;border-bottom:1px solid #ddd}}small{{color:#555}}@media print{{body{{background:white}}article,.panel{{box-shadow:none;break-inside:avoid}}}}</style></head>
+<body><header><h1>{e(title)}</h1><p>{e(client)}</p></header><main><p class="lead">{e(note)}</p><div class="grid"><article><h2>{e(kpis['total_kpis'])}</h2><p>KPIs registrados</p></article><article><h2>{e(overview['reported_nodes']['value'])}</h2><p>Nós reportados</p></article><article><h2>{e(overview['analyzed_nodes']['value'])}</h2><p>Nós analisados</p></article></div><section class="panel"><h2>Resultados por categoria</h2><table><thead><tr><th>Categoria</th><th>Error</th><th>Warning</th><th>Passed</th></tr></thead><tbody>{rows}</tbody></table><small>Fonte: {e(kpis['source_file'])}, aba Table of content. Contagens de KPIs, não de dispositivos.</small></section><section><h2>{'Ações para triagem' if kind == 'executive' else 'Sinais para qualificação'}</h2>{cards}</section><footer><small>Cobertura: {e(overview['source_file'])}, parágrafos XML {e(overview['reported_nodes']['source_paragraph'])} e {e(overview['analyzed_nodes']['source_paragraph'])}. Gerado a partir de fontes Fingerprint.</small></footer></main></body></html>"""
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 3:
+        raise SystemExit("Usage: python -m backend.html_report <executive|commercial> <client>")
+    from backend.mcp_server import DATA_DIR, catalog, detailed_catalog, overview_catalog
+
+    kind, client = sys.argv[1:]
+    if client not in catalog() or client not in detailed_catalog():
+        raise SystemExit("Unknown client or missing detailed report")
+    output_dir = Path(os.environ.get("REPORT_DIR", "/data/reports"))
+    output_dir.mkdir(parents=True, exist_ok=True)
+    path = output_dir / f"{re.sub(r'[^a-z0-9_-]', '-', client.lower())}-{kind}.html"
+    path.write_text(render_report(kind, client, catalog()[client], detailed_catalog()[client], overview_catalog()[client], load_theme()), encoding="utf-8")
+    print(path)

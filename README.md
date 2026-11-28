@@ -16,17 +16,19 @@ Este repositório configura o [LibreChat v0.8.9](https://github.com/LibreChat-AI
 4. Execute `docker compose up -d --build`.
 5. Abra <http://localhost:3080> e crie a primeira conta.
 6. No LibreChat, informe sua chave da Gemini API ao selecionar o provedor Google. O acesso ao Gemini CLI não é usado como credencial da aplicação.
-7. Na conversa, habilite o servidor MCP **Fingerprint KPIs** no menu de ferramentas e selecione um modelo Gemini com suporte a ferramentas.
+7. Abra um novo chat com **Diagnóstico Fingerprint**. A especificação do modelo seleciona o Gemini Flash-Lite, habilita o MCP e os Artifacts por padrão.
 
 Para verificar a integração, pergunte: **"Liste os clientes disponíveis e mostre os KPIs de Performance com resultado Error para Resnick, citando arquivo, aba e linha de origem."** A resposta deve indicar 9 KPIs de Performance com Error para Resnick; a contagem de dispositivos é uma métrica separada.
 
 Para gerar o primeiro resumo, peça: **"Use a ferramenta get_executive_report para Resnick e mostre o relatório retornado sem alterar os números nem as recomendações."**
 
-Para analisar arquivos novos, anexe diretamente na conversa **um** `Cliente <nome> - todos os KPIs.xlsx` e, para os cenários executivo e comercial, também o `Cliente <nome>_Performance_Detailed_AllResults_English.docx` correspondente. Com **Fingerprint KPIs** habilitado, peça: **"Use analyze_attached_fingerprint com scenario=analysis para analisar a planilha anexada; mostre os totais, as fontes e a comparação com a referência instalada."** Use `scenario=executive` ou `scenario=commercial` com o par XLSX/DOCX. A ferramenta lê somente os anexos da última mensagem com arquivos naquela conversa e associa os arquivos à conta autenticada. Um novo anexo não substitui o catálogo instalado.
+Para analisar arquivos novos, anexe diretamente na mesma mensagem **um XLSX Fingerprint** e, para os cenários executivo e comercial, também o **DOCX de Performance** correspondente. Os nomes são livres; o conteúdo precisa seguir o layout Fingerprint. Peça **"Analise a planilha anexada e mostre os totais e as fontes."** Para comparar, indique a referência instalada, por exemplo **"Compare este anexo com Resnick."** A ferramenta lê somente os anexos da última mensagem com arquivos naquela conversa e associa os arquivos à conta autenticada. Um novo anexo não substitui o catálogo instalado.
+
+Peça **"Monte um dashboard dos resultados de Resnick"** para gerar um Artifact visual a partir de `get_dashboard_data`. Peça **"Gere o relatório executivo HTML de Resnick"** para usar `get_html_report`; o tema é controlado por [`config/report_theme.json`](config/report_theme.json). As cinco cores são `brand`, `accent`, `background`, `surface` e `text`, em hexadecimal. Com arquivos anexados, os modos MCP correspondentes são `dashboard`, `executive_html` e `commercial_html`.
 
 A configuração atual publica a porta 3080 em todas as interfaces. Contas, conversas, uploads, MongoDB, arquivos Fingerprint e relatórios exportados persistem em subdiretórios de `APP_DATA_DIR`; `docker compose up -d --build` preserva esses dados. Faça backup desse diretório para conservar o estado entre servidores. Antes de compartilhar a instância fora de uma rede confiável, configure HTTPS e controle de cadastro e acesso.
 
-Para exportar o resumo de Resnick pelo contêiner que já executa o MCP, use `docker compose exec -T fingerprint poetry run python -m backend.report Resnick`. Para gerar o PDF de uma página, use `docker compose exec -T fingerprint poetry run python -m backend.onepage Resnick`. Os arquivos serão gravados em `APP_DATA_DIR/reports/`. Ao substituir arquivos Fingerprint, reinicie o serviço com `docker compose restart fingerprint` para atualizar o catálogo em memória.
+Para exportar o resumo de Resnick pelo contêiner que já executa o MCP, use `docker compose exec -T fingerprint poetry run python -m backend.report Resnick`. Para gerar o PDF de uma página, use `docker compose exec -T fingerprint poetry run python -m backend.onepage Resnick`. Para gerar HTML com o tema configurado, use `docker compose exec -T fingerprint poetry run python -m backend.html_report executive Resnick` ou troque `executive` por `commercial`. Os arquivos serão gravados em `APP_DATA_DIR/reports/`. Ao substituir arquivos Fingerprint, reinicie o serviço com `docker compose restart fingerprint` para atualizar o catálogo em memória.
 
 ## Testar e validar
 
@@ -38,10 +40,11 @@ docker compose ps
 docker compose run --rm -T -v "$PWD/tests:/app/tests:ro" fingerprint poetry run python -m unittest discover -s tests
 docker compose exec -T fingerprint poetry run python -m backend.report Resnick
 docker compose exec -T fingerprint poetry run python -m backend.onepage Resnick
+docker compose exec -T fingerprint poetry run python -m backend.html_report executive Resnick
 docker compose exec -T fingerprint test -s /data/reports/resnick-executive.md
 ```
 
-O esperado é ver `chat`, `fingerprint` e `mongodb` ativos, dez testes com `OK` e os arquivos `APP_DATA_DIR/reports/resnick-executive.md` e `APP_DATA_DIR/reports/resnick-onepage.pdf`. O PDF é gerado de forma determinística e deve ter exatamente uma página. No relatório, Resnick deve ter 306 KPIs registrados e 9 resultados `Error` em Performance. Para validar o fluxo completo com Gemini, habilite **Fingerprint KPIs** no LibreChat e use a pergunta de exemplo acima; confira os números e as fontes contra o arquivo exportado.
+O esperado é ver `chat`, `fingerprint` e `mongodb` ativos, doze testes com `OK` e os arquivos `APP_DATA_DIR/reports/resnick-executive.md` e `APP_DATA_DIR/reports/resnick-onepage.pdf`. O PDF é gerado de forma determinística e deve ter exatamente uma página. No relatório, Resnick deve ter 306 KPIs registrados e 9 resultados `Error` em Performance. Para validar o fluxo completo com Gemini, use a pergunta de exemplo acima; confira os números e as fontes contra o arquivo exportado.
 
 ## Três cenários do hackathon
 
@@ -53,7 +56,7 @@ O esperado é ver `chat`, `fingerprint` e `mongodb` ativos, dez testes com `OK` 
 
 O backend lê as regras dos JSON. Para criar um agente salvo no LibreChat, use o Agent Builder e configure nome, modelo, temperatura, limite de saída, ferramenta MCP e frase inicial conforme o JSON; cole o Markdown correspondente nas instruções. Esses arquivos não criam agentes automaticamente na conta. Cada agente usa uma ferramenta principal que devolve dados já resumidos, para reduzir tokens e evitar que o modelo conte planilhas ou invente resultados. O modelo padrão é `gemini-3.5-flash-lite`, validado com chamadas MCP nesta instância; isso não é fine-tuning de pesos do modelo.
 
-O usuário pode complementar a análise com novos Fingerprints XLSX/DOCX e com objetivos, restrições e observações escritos na conversa. As instruções dos agentes exigem que o contexto livre apareça separado dos achados verificados; a comparação entre anexo e base instalada aparece em seção própria. O LibreChat armazena os originais em `APP_DATA_DIR/uploads`, e o MCP acessa esse diretório somente para leitura, mediante token interno e vínculo com usuário e conversa. Para esses formatos, o LibreChat guarda o original para a ferramenta em vez de enviar o arquivo inteiro ao Gemini.
+O usuário pode complementar a análise com novos Fingerprints XLSX/DOCX e com objetivos, restrições e observações escritos na conversa. A base mista reúne arquivos instalados e anexos da conversa; o MCP recupera dados estruturados de ambos, com arquivo, aba/linha ou parágrafo de origem. O contexto livre aparece separado dos achados verificados, e a comparação exige uma referência instalada indicada pelo usuário. O LibreChat armazena os originais em `APP_DATA_DIR/uploads`, e o MCP acessa esse diretório somente para leitura, mediante token interno e vínculo com usuário e conversa. Para esses formatos, o LibreChat guarda o original para a ferramenta em vez de enviar o arquivo inteiro ao Gemini.
 
 No cenário comercial, a contagem de nós vem do resumo do DOCX de Performance e as oportunidades são **hipóteses internas** ligadas a KPIs `Error` com recomendação explícita. Os nomes de serviços ainda precisam de validação com o catálogo ABB. O business case permanece pendente de escopo, preço e impacto operacional; o MCP não calcula ROI com a amostra.
 
@@ -69,7 +72,7 @@ As ferramentas disponíveis incluem consultas pontuais e as três ferramentas do
 
 O PDF de uma página é exportado pelo comando do contêiner, ainda não aparece como anexo gerado no chat. A aplicação não usa índice vetorial, não interpreta outras seções dos DOCX e não estima potencial comercial ou business case. Esses resultados exigem dados e regras adicionais. Ao usar Gemini, o conteúdo retornado pelas ferramentas pode ser enviado ao provedor do modelo. A instância atual não separa clientes por usuário: qualquer conta que acesse o MCP pode consultar os três conjuntos de dados.
 
-Anexar uma nova planilha no chat não a adiciona ao catálogo instalado: a base de referência é carregada do volume `APP_DATA_DIR/fingerprint` ao iniciar o serviço. A ferramenta de anexos analisa os arquivos da conversa sem alterar essa referência. Os nomes dos arquivos precisam seguir o padrão Fingerprint acima; outros formatos e layouts não são importados. A busca vetorial de anexos do LibreChat não substitui a leitura estruturada desses KPIs.
+Anexar uma nova planilha no chat não a adiciona ao catálogo instalado: a base de referência é carregada do volume `APP_DATA_DIR/fingerprint` ao iniciar o serviço. A ferramenta de anexos analisa os arquivos da conversa sem alterar essa referência. Os nomes são livres, mas outros formatos e layouts não são importados. A recuperação atual usa o escopo da conversa e leitura estruturada, sem índice vetorial; isso mantém contagens auditáveis na amostra. Busca semântica em textos livres extensos fica para uma próxima etapa, se houver corpus que a justifique.
 
 Para executar a ingestão fora do Docker, use o ambiente Poetry da raiz do repositório:
 

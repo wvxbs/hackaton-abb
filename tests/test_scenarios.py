@@ -1,6 +1,6 @@
 import unittest
 
-from backend.scenarios import commercial_strategy, load_setup, technical_analysis
+from backend.scenarios import commercial_strategy, dashboard_data, load_setup, technical_analysis
 
 
 class ScenarioTests(unittest.TestCase):
@@ -29,6 +29,15 @@ class ScenarioTests(unittest.TestCase):
         self.assertEqual(result["opportunities_to_qualify"][0]["kpi"], "System Disk Utilization, xA")
         self.assertEqual(result["business_case"]["status"], "not_calculable_from_sample")
         self.assertNotIn("price", result["opportunities_to_qualify"][0])
+
+    def test_dashboard_returns_chart_counts_from_kpis(self):
+        data = {"source_file": "run.xlsx", "total_kpis": 2,
+                "by_category": {"Performance": {"Error": 1, "Passed": 1}},
+                "kpis": [{"category": "Performance", "name": "Disk", "result": "Error",
+                          "device_results": {"Error": 5}, "source": {"row": 21}}]}
+        result = dashboard_data("Plant", data)
+        self.assertEqual(result["status_by_category"][0]["Error"], 1)
+        self.assertEqual(result["top_error_kpis"][0]["affected_devices"], 5)
 
 
 if __name__ == "__main__":

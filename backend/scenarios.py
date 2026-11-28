@@ -47,24 +47,45 @@ def technical_analysis(client: str, kpis: dict, setup: dict) -> dict:
     }
 
 
-def commercial_strategy(client: str, kpis: dict, details: list[dict], overview: dict, setup: dict) -> dict:
-    errors = {
-        item["name"]: item for item in kpis["kpis"]
-        if item["category"] == "Performance" and item["result"] == "Error"
+def dashboard_data(client: str, kpis: dict) -> dict:
+    statuses = ("Error", "Warning", "Uncertain", "Passed", "Info", "ToBeDone", "Skipped", "NotReported")
+    categories = sorted(kpis["by_category"])
+    return {
+        "client": client,
+        "total_kpis": kpis["total_kpis"],
+        "source": {"file": kpis["source_file"], "sheet": "Table of content"},
+        "status_by_category": [
+            {"category": category, **{status: kpis["by_category"][category].get(status, 0) for status in statuses}}
+            for category in categories
+        ],
+        "top_error_kpis": [
+            {"category": item["category"], "kpi": item["name"],
+             "affected_devices": item["device_results"].get("Error", 0), "source_row": item["source"]["row"]}
+            for item in sorted(
+                (item for item in kpis["kpis"] if item["result"] == "Error"),
+                key=lambda item: (-item["device_results"].get("Error", 0), item["source"]["row"]),
+            )[:10]
+        ],
+        "note": "KPI status counts and affected device counts are different measures.",
     }
+
+
+def commercial_strategy(client: str, kpis: dict, details: list[dict], overview: dict, setup: dict) -> dict:
+    errors = [
+        item for item in kpis["kpis"]
+        if item["category"] == "Performance" and item["result"] == "Error"
+    ]
     detailed_errors = {
         item["kpi"]: item for item in details if item["result"] == "Error"
     }
     opportunities = []
-    for rule in setup["hypotheses"]:
-        kpi = errors.get(rule["kpi"])
-        detail = detailed_errors.get(rule["kpi"])
-        if not kpi or not detail or not detail.get("recommendation"):
+    errors.sort(key=lambda item: (-item["device_results"].get("Error", 0), item["source"]["row"]))
+    for kpi in errors:
+        detail = detailed_errors.get(kpi["name"])
+        if not detail or not detail.get("recommendation"):
             continue
         opportunities.append({
-            "theme": rule["theme"],
-            "service_hypothesis_to_validate": rule["service_to_qualify"],
-            "kpi": rule["kpi"],
+            "kpi": kpi["name"],
             "affected_devices_with_error": kpi["device_results"].get("Error", 0),
             "finding": detail["finding"],
             "fingerprint_recommendation": detail["recommendation"],
@@ -83,5 +104,5 @@ def commercial_strategy(client: str, kpis: dict, details: list[dict], overview: 
             "Estimate effort, price and customer impact before preparing a business case.",
         ],
         "business_case": {"status": "not_calculable_from_sample", "missing_inputs": setup["business_case_missing_inputs"]},
-        "note": "Service labels are internal hypotheses, not confirmed ABB offerings or customer commitments.",
+        "note": "The model may propose services as hypotheses to qualify; this payload contains only source evidence.",
     }

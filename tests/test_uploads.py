@@ -52,16 +52,16 @@ class UploadTests(unittest.TestCase):
             files = [
                 {"source": "local", "file_id": file_id, "filepath": f"/uploads/{USER}/{file_id}__tmp", "filename": name}
                 for file_id, name in (
-                    ("xlsx-id", "Cliente Novo - todos os KPIs.xlsx"),
-                    ("docx-id", "Cliente Novo_Performance_Detailed_AllResults_English.docx"),
+                    ("xlsx-id", "inspecao_2026.xlsx"),
+                    ("docx-id", "detalhes_2026.docx"),
                 )
             ]
             db = Database({"files": [{"file_id": "xlsx-id"}, {"file_id": "docx-id"}]}, files)
-            kpis = {"source_file": "tmp", "kpis": [{"source": {"file": "tmp", "row": 21}}]}
-            details = [{"source": {"file": "tmp", "paragraph": 42}}]
+            kpis = {"source_file": "tmp", "kpis": [{"name": "Disk", "source": {"file": "tmp", "row": 21}}]}
+            details = [{"kpi": "Disk", "source": {"file": "tmp", "paragraph": 42}}]
             overview = {"source_file": "tmp"}
             with patch("backend.uploads.read_kpis", return_value=kpis), patch("backend.uploads.read_details", return_value=details), patch("backend.uploads.read_overview", return_value=overview):
-                result = read_attached(db, USER, CONVERSATION, root)
+                result = read_attached(db, USER, CONVERSATION, root, "Novo")
             self.assertEqual(result["client"], "Novo")
             self.assertEqual(result["kpis"]["kpis"][0]["source"]["file"], files[0]["filename"])
             self.assertEqual(result["details"][0]["source"]["file"], files[1]["filename"])

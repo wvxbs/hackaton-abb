@@ -9,22 +9,6 @@
   "attachment_tool": "analyze_attached_fingerprint",
   "prompt": "prompts/commercial.md",
   "max_opportunities": 3,
-  "hypotheses": [
-    {
-      "kpi": "System Disk Utilization, xA",
-      "theme": "Capacidade de armazenamento",
-      "service_to_qualify": "Avaliação técnica da capacidade de armazenamento"
-    },
-    {
-      "kpi": "DNS Server Automatic Registration, xA",
-      "theme": "Configuração DNS e rede",
-      "service_to_qualify": "Revisão técnica de DNS e rede"
-    },
-    {
-      "kpi": "Time synchronization Quality, xA",
-      "theme": "Sincronização de tempo",
-      "service_to_qualify": "Avaliação técnica da sincronização de tempo"
-    }
-  ],
+  "selection_rule": "Performance Error with a detailed recommendation, then affected devices descending and source row",
   "business_case_missing_inputs": ["escopo confirmado", "serviço ABB aplicável", "horas e preço", "custo ou impacto operacional do cliente"]
 }

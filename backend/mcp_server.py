@@ -12,9 +12,10 @@ from pymongo import MongoClient
 from pymongo.errors import PyMongoError
 
 from backend.detailed import read_details, read_overview
+from backend.html_report import load_theme, render_report
 from backend.ingest import read_kpis
 from backend.report import build_report, load_policy
-from backend.scenarios import commercial_strategy, load_setup, technical_analysis
+from backend.scenarios import commercial_strategy, dashboard_data, load_setup, technical_analysis
 from backend.uploads import compare_to_reference, read_attached
 
 
@@ -131,12 +132,33 @@ def get_commercial_strategy(client: str) -> dict:
 
 
 @mcp.tool()
-def analyze_attached_fingerprint(scenario: str, ctx: Context) -> dict:
+def get_dashboard_data(client: str) -> dict:
+    """Return compact, source-linked chart data for an installed client's KPI dashboard."""
+    if client not in catalog():
+        return {"error": "Unknown client", "available_clients": sorted(catalog())}
+    return dashboard_data(client, catalog()[client])
+
+
+@mcp.tool()
+def get_html_report(client: str, kind: str = "executive") -> dict:
+    """Return an executive or internal commercial HTML report for a LibreChat Artifact."""
+    if client not in catalog() or client not in detailed_catalog() or client not in overview_catalog():
+        return {"error": "Unknown client or missing detailed report", "available_clients": sorted(catalog())}
+    if kind not in {"executive", "commercial"}:
+        return {"error": "Unknown HTML report kind"}
+    return {"client": client, "kind": kind, "html": render_report(kind, client, catalog()[client], detailed_catalog()[client], overview_catalog()[client], load_theme())}
+
+
+@mcp.tool()
+def analyze_attached_fingerprint(scenario: str, ctx: Context, client_label: str = "", reference_client: str = "") -> dict:
     """Analyze the latest XLSX and optional DOCX attached in this LibreChat conversation.
 
-    Valid scenarios: analysis, executive, commercial. Uploaded evidence remains separate from the installed reference.
+    Valid scenarios: analysis, executive, commercial, dashboard, executive_html, commercial_html.
+    client_label is optional display text.
+    Set reference_client to an installed client name only when the user requests that comparison.
+    Uploaded evidence remains separate from the installed reference.
     """
-    if scenario not in {"analysis", "executive", "commercial"}:
+    if scenario not in {"analysis", "executive", "commercial", "dashboard", "executive_html", "commercial_html"}:
         return {"error": "Unknown scenario"}
     request = ctx.request_context.request
     token = os.environ.get("FINGERPRINT_BRIDGE_TOKEN", "")
@@ -146,22 +168,29 @@ def analyze_attached_fingerprint(scenario: str, ctx: Context) -> dict:
     conversation_id = request.headers.get("x-librechat-conversation-id", "")
     try:
         with MongoClient(os.environ.get("MONGO_URI", "mongodb://mongodb:27017/LibreChat"), serverSelectionTimeoutMS=3000) as mongo:
-            attached = read_attached(mongo.get_database(), user_id, conversation_id, UPLOAD_DIR)
+            attached = read_attached(mongo.get_database(), user_id, conversation_id, UPLOAD_DIR, client_label)
     except (ValueError, OSError, PyMongoError) as error:
         return {"error": str(error)}
     except (BadZipFile, KeyError, IndexError, TypeError):
         return {"error": "The attached Fingerprint file is invalid or has an unsupported layout"}
     client = attached["client"]
-    comparison = compare_to_reference(attached["kpis"], catalog()[client]) if client in catalog() else None
+    if reference_client and reference_client not in catalog():
+        return {"error": "Unknown reference client", "available_clients": sorted(catalog())}
+    comparison = compare_to_reference(attached["kpis"], catalog()[reference_client]) if reference_client else None
     if scenario == "analysis":
         result = technical_analysis(client, attached["kpis"], load_setup("analysis"))
+    elif scenario == "dashboard":
+        result = dashboard_data(client, attached["kpis"])
     elif "details" not in attached:
         return {"error": "Attach the matching Performance DOCX for this scenario", "client": client}
+    elif scenario.endswith("_html"):
+        result = {"html": render_report(scenario.removesuffix("_html"), client, attached["kpis"], attached["details"], attached["overview"], load_theme())}
     elif scenario == "executive":
         result = {"client": client, "report_markdown": build_report(client, attached["kpis"], attached["details"], attached["overview"], load_policy())}
     else:
         result = commercial_strategy(client, attached["kpis"], attached["details"], attached["overview"], load_setup("commercial"))
     return {"source_kind": attached["source_kind"], "scenario": scenario, "client": client,
+            "available_reference_clients": sorted(catalog()),
             "comparison_to_installed_reference": comparison, "result": result}
 
 

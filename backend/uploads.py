@@ -12,8 +12,6 @@ from backend.ingest import read_kpis
 
 USER_ID = re.compile(r"^[0-9a-fA-F]{24}$")
 CONVERSATION_ID = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
-WORKBOOK = re.compile(r"^Cliente (.+) - todos os KPIs\.xlsx$")
-DETAILED = re.compile(r"^Cliente (.+)_Performance_Detailed_AllResults_English\.docx$")
 MAX_FILE_BYTES = 40 * 1024 * 1024
 
 
@@ -35,9 +33,10 @@ def uploaded_path(record: dict, user_id: str, root: Path) -> Path:
     return path
 
 
-def read_attached(db, user_id: str, conversation_id: str, upload_root: Path) -> dict:
+def read_attached(db, user_id: str, conversation_id: str, upload_root: Path, client_label: str = "") -> dict:
     if not USER_ID.fullmatch(user_id) or not CONVERSATION_ID.fullmatch(conversation_id):
         raise ValueError("Missing authenticated user or conversation")
+    # shortcut: use the latest attachment message; add explicit file selection when histories need multiple runs.
     message = db.messages.find_one(
         {"user": user_id, "conversationId": conversation_id, "isCreatedByUser": True,
          "$or": [{"files.0": {"$exists": True}}, {"attachments.0": {"$exists": True}}]},
@@ -57,16 +56,17 @@ def read_attached(db, user_id: str, conversation_id: str, upload_root: Path) -> 
 
     workbooks, documents = [], []
     for record in records:
-        name = record.get("filename", "")
-        if match := WORKBOOK.fullmatch(name):
-            workbooks.append((match.group(1), record))
-        elif match := DETAILED.fullmatch(name):
-            documents.append((match.group(1), record))
+        name = record.get("filename", "").lower()
+        if name.endswith(".xlsx"):
+            workbooks.append(record)
+        elif name.endswith(".docx"):
+            documents.append(record)
     if len(workbooks) != 1 or len(documents) > 1:
-        raise ValueError("Attach exactly one Fingerprint XLSX and at most one matching Performance DOCX")
-    client, workbook = workbooks[0]
-    if documents and documents[0][0] != client:
-        raise ValueError("The XLSX and DOCX belong to different clients")
+        raise ValueError("Attach exactly one Fingerprint XLSX and at most one Performance DOCX in one message")
+    workbook = workbooks[0]
+    if len(client_label) > 100:
+        raise ValueError("Client label is too long")
+    client = client_label.strip() or Path(workbook["filename"]).stem.replace("_", " ")
     workbook_path = uploaded_path(workbook, user_id, upload_root)
     kpis = read_kpis(workbook_path)
     kpis["source_file"] = workbook["filename"]
@@ -74,7 +74,7 @@ def read_attached(db, user_id: str, conversation_id: str, upload_root: Path) -> 
         item["source"]["file"] = workbook["filename"]
     result = {"client": client, "kpis": kpis, "source_kind": "LibreChat attachment in this conversation"}
     if documents:
-        document = documents[0][1]
+        document = documents[0]
         document_path = uploaded_path(document, user_id, upload_root)
         details = read_details(document_path)
         overview = read_overview(document_path)
@@ -82,6 +82,8 @@ def read_attached(db, user_id: str, conversation_id: str, upload_root: Path) -> 
             item["source"]["file"] = document["filename"]
         overview["source_file"] = document["filename"]
         result.update(details=details, overview=overview)
+        if not {item["name"] for item in kpis["kpis"]} & {item["kpi"] for item in details}:
+            raise ValueError("XLSX and DOCX do not share any KPI names")
     return result
 
 
