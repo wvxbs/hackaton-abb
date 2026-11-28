@@ -36,7 +36,7 @@ class UploadTests(unittest.TestCase):
             path = folder / "file-1__upload.bin"
             path.write_bytes(b"sample")
             record = {"source": "local", "file_id": "file-1", "filepath": f"/uploads/{USER}/file-1__upload.bin"}
-            self.assertEqual(uploaded_path(record, USER, root), path)
+            self.assertEqual(uploaded_path(record, USER, root), path.resolve())
             with self.assertRaises(ValueError):
                 uploaded_path({**record, "filepath": f"/uploads/{USER}/file-2__upload.bin"}, USER, root)
             with self.assertRaises(ValueError):

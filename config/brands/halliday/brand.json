@@ -1,0 +1,15 @@
+{
+  "identity": {
+    "label": "Halliday",
+    "status": "fictional_demo",
+    "direction": "Azul profundo e ciano; precisão, operação contínua e brilho de painel técnico."
+  },
+  "palette": {
+    "brand": "#102a43",
+    "accent": "#00a8a8",
+    "background": "#eaf3f5",
+    "surface": "#ffffff",
+    "text": "#183347"
+  },
+  "references": []
+}

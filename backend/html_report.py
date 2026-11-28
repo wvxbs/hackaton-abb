@@ -8,6 +8,7 @@ from html import escape
 from pathlib import Path
 
 from backend.branding import COLOR, load_branding
+from backend.dashboard import STATUS_LABELS
 from backend.report import load_policy, select_actions
 from backend.scenarios import commercial_strategy, load_setup
 
@@ -37,9 +38,9 @@ def render_report(kind: str, client: str, kpis: dict, details: list[dict], overv
         terms_section = ""
         actions = select_actions(kpis, details, load_policy())[:load_policy()["max_actions"]]
         cards = "".join(
-            f"<article><h3>{e(detail['kpi'])} · {e(detail['result'])}</h3>"
+            f"<article><h3>{e(detail['kpi'])} · {e(STATUS_LABELS.get(detail['result'], detail['result']))}</h3>"
             f"<p>{e(detail['finding'])}</p><p><strong>Recomendação Fingerprint:</strong> {e(detail['recommendation'])}</p>"
-            f"<small>Fontes: {e(kpi['source']['file'])}, linha {e(kpi['source']['row'])}; {e(detail['source']['file'])}, parágrafo {e(detail['source']['paragraph'])}</small></article>"
+            f"<details><summary>Ver fontes</summary><small>Fontes: {e(kpi['source']['file'])}, linha {e(kpi['source']['row'])}; {e(detail['source']['file'])}, parágrafo {e(detail['source']['paragraph'])}</small></details></article>"
             for detail, kpi in actions
         )
         note = "A ordem é para triagem e requer validação técnica antes de qualquer intervenção."
@@ -47,12 +48,12 @@ def render_report(kind: str, client: str, kpis: dict, details: list[dict], overv
         strategy = commercial_strategy(client, kpis, details, overview, load_setup("commercial"),
                                        offer_hours, hourly_rate, downtime_hours, downtime_cost_per_hour)
         cards = "".join(
-            f"<article><h3>{e(item['kpi'])} · {e(item['result'])}</h3>"
+            f"<article><h3>{e(item['kpi'])} · {e(STATUS_LABELS.get(item['result'], item['result']))}</h3>"
             f"<p>{e(item['triage_points'])} pontos de triagem · {e(item['affected_devices'])} dispositivos com este status</p>"
             f"<p>{e(item['finding'])}</p>"
             f"<p><strong>Recomendação Fingerprint:</strong> {e(item['fingerprint_recommendation'])}</p>"
-            f"<small>Fontes: {e(item['sources']['kpi']['file'])}, linha {e(item['sources']['kpi']['row'])}; "
-            f"{e(item['sources']['detail']['file'])}, parágrafo {e(item['sources']['detail']['paragraph'])}</small></article>"
+            f"<details><summary>Ver fontes</summary><small>Fontes: {e(item['sources']['kpi']['file'])}, linha {e(item['sources']['kpi']['row'])}; "
+            f"{e(item['sources']['detail']['file'])}, parágrafo {e(item['sources']['detail']['paragraph'])}</small></details></article>"
             for item in strategy["opportunities_to_qualify"]
         )
         terms = strategy["commercial_terms"]
@@ -66,8 +67,8 @@ def render_report(kind: str, client: str, kpis: dict, details: list[dict], overv
         terms_section = f"<section class='panel'><h2>Conversa comercial</h2><div class='grid'><article><h2>{chosen_hours}</h2><p>Horas escolhidas pelo vendedor</p></article><article><h2>{offer}</h2><p>Valor da oferta</p></article><article><h2>{impact}</h2><p>Cenário de custo de parada</p></article></div><p>Pacotes ilustrativos: {examples}.</p><p>Entradas declaradas: {supplied}</p><small>Valores são cenários aritméticos, não achados do Fingerprint nem economia confirmada.</small></section>"
         note = "Pauta interna ABB. Pontos orientam a triagem comercial e não medem risco, custo ou esforço real."
     return f"""<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{e(title)} — {e(client)}</title>
-<style>:root{{{css}}}*{{box-sizing:border-box}}body{{margin:0;background:var(--background);color:var(--text);font:16px/1.5 system-ui,sans-serif}}header{{background:var(--brand);color:white;padding:2rem max(1rem,calc((100vw - 960px)/2))}}main{{max-width:960px;margin:auto;padding:1.5rem}}h1{{margin:0}}h2{{color:var(--brand)}}.lead{{border-left:5px solid var(--accent);padding-left:1rem}}.grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1rem}}article,.panel{{background:var(--surface);padding:1.2rem;border-radius:12px;margin:1rem 0;box-shadow:0 1px 5px #0001}}article{{border-top:4px solid var(--accent)}}table{{border-collapse:collapse;width:100%}}th,td{{text-align:left;padding:.6rem;border-bottom:1px solid #ddd}}small{{color:#555}}@media print{{body{{background:white}}article,.panel{{box-shadow:none;break-inside:avoid}}}}</style></head>
-<body><header><h1>{e(title)}</h1><p>{e(client)}</p></header><main><p class="lead">{e(note)}</p><div class="grid"><article><h2>{e(kpis['total_kpis'])}</h2><p>KPIs registrados</p></article><article><h2>{e(overview['reported_nodes']['value'])}</h2><p>Nós reportados</p></article><article><h2>{e(overview['analyzed_nodes']['value'])}</h2><p>Nós analisados</p></article></div><section class="panel"><h2>Resultados por categoria</h2><table><thead><tr><th>Categoria</th><th>Error</th><th>Warning</th><th>Passed</th></tr></thead><tbody>{rows}</tbody></table><small>Fonte: {e(kpis['source_file'])}, aba Table of content. Contagens de KPIs, não de dispositivos.</small></section>{terms_section}<section><h2>{'Ações para triagem' if kind == 'executive' else 'Sinais para qualificação'}</h2>{cards}</section><footer><small>Cobertura: {e(overview['source_file'])}, parágrafos XML {e(overview['reported_nodes']['source_paragraph'])} e {e(overview['analyzed_nodes']['source_paragraph'])}. Gerado a partir de fontes Fingerprint.</small></footer></main></body></html>"""
+<style>:root{{{css}}}*{{box-sizing:border-box}}body{{margin:0;background:var(--background);color:var(--text);font:16px/1.5 system-ui,sans-serif}}header{{background:linear-gradient(135deg,var(--brand),var(--brand) 70%,var(--accent));color:white;padding:2.5rem max(1.25rem,calc((100vw - 960px)/2));box-shadow:inset 0 -2px 0 #fff4,0 12px 24px #0002}}main{{max-width:960px;margin:auto;padding:1.5rem}}h1{{margin:0;font-size:clamp(2rem,5vw,3.25rem);line-height:1.1}}h2{{color:var(--brand)}}.lead{{border-left:5px solid var(--accent);padding:.6rem 1rem;background:var(--surface);border-radius:0 12px 12px 0}}.grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1rem}}article,.panel{{background:var(--surface);padding:1.2rem;border:1px solid #0001;border-radius:18px;margin:1rem 0;box-shadow:0 2px 2px #fff9 inset,0 10px 22px #00000013}}article{{border-top:4px solid var(--accent)}}.grid article h2{{font-size:2rem;margin:.1rem 0;color:var(--brand)}}table{{border-collapse:collapse;width:100%}}th,td{{text-align:left;padding:.6rem;border-bottom:1px solid #0002}}small{{color:var(--text);opacity:.72}}details{{margin-top:.7rem}}summary{{cursor:pointer;font-weight:600;color:var(--brand)}}summary:focus-visible{{outline:3px solid var(--accent);outline-offset:3px}}details small{{display:block;overflow-wrap:anywhere;margin-top:.5rem}}footer{{margin:2rem 0}}@media print{{body{{background:white}}header,article,.panel{{box-shadow:none;break-inside:avoid}}}}</style></head>
+<body><header><h1>{e(title)}</h1><p>{e(client)}</p></header><main><p class="lead">{e(note)}</p><div class="grid"><article><h2>{e(kpis['total_kpis'])}</h2><p>KPIs registrados</p></article><article><h2>{e(overview['reported_nodes']['value'])}</h2><p>Nós reportados</p></article><article><h2>{e(overview['analyzed_nodes']['value'])}</h2><p>Nós analisados</p></article></div><section class="panel"><h2>Resultados por categoria</h2><table><thead><tr><th>Categoria</th><th>Erro</th><th>Atenção</th><th>Conforme</th></tr></thead><tbody>{rows}</tbody></table><small>Fonte: {e(kpis['source_file'])}, aba Table of content. Contagens de KPIs, não de dispositivos.</small></section>{terms_section}<section><h2>{'Ações para triagem' if kind == 'executive' else 'Sinais para qualificação'}</h2>{cards}</section><footer><small>Cobertura: {e(overview['source_file'])}, parágrafos XML {e(overview['reported_nodes']['source_paragraph'])} e {e(overview['analyzed_nodes']['source_paragraph'])}. Gerado a partir de fontes Fingerprint.</small></footer></main></body></html>"""
 
 
 if __name__ == "__main__":

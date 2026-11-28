@@ -11,7 +11,8 @@ from mcp.server.mcpserver import Context, Image
 from pymongo import MongoClient
 from pymongo.errors import PyMongoError
 
-from backend.branding import client_root, load_branding, reference_path
+from backend.branding import load_branding, reference_path
+from backend.dashboard import render_dashboard, visual_objects
 from backend.detailed import read_details, read_overview
 from backend.html_report import load_theme, render_report
 from backend.ingest import read_kpis
@@ -58,6 +59,23 @@ def list_clients() -> list[dict]:
         {"client": client, "source_file": data["source_file"], "total_kpis": data["total_kpis"]}
         for client, data in catalog().items()
     ]
+
+
+@mcp.tool()
+def get_guided_actions(client: str = "") -> dict:
+    """Suggest plain-Portuguese next actions available in this Fingerprint workspace."""
+    available = sorted(catalog())
+    if client and client not in catalog():
+        return {"error": "Unknown client", "available_clients": available}
+    target = client or (available[0] if available else "")
+    return {"available_clients": available, "selected_client": client,
+            "actions": [
+                {"label": "Explorar desvios", "example": f"Quais são os principais desvios de {target}?", "tool": "get_technical_analysis"},
+                {"label": "Ver uma tecnologia", "example": f"Mostre a situação de Performance em {target} como dashboard.", "tool": "get_dashboard_html"},
+                {"label": "Gerar diagnóstico", "example": f"Prepare um diagnóstico executivo em português para {target}.", "tool": "get_html_report"},
+                {"label": "Preparar conversa comercial", "example": f"Quais desvios merecem conversa comercial em {target}?", "tool": "get_commercial_strategy"},
+                {"label": "Analisar anexo", "example": "Anexei um Fingerprint XLSX; analise os desvios e explique os próximos passos.", "tool": "analyze_attached_fingerprint"},
+            ]}
 
 
 @mcp.tool()
@@ -161,8 +179,26 @@ def get_visual_reference(client: str, filename: str):
         brief = load_branding(client)
         if filename not in {item["file"] for item in brief["references"]}:
             return {"error": "Visual reference is not declared in the client brand file"}
-        return Image(path=reference_path(client_root(client), filename))
+        return Image(path=reference_path(Path(brief["source_file"]).parent, filename))
     except (ValueError, OSError) as error:
+        return {"error": str(error)}
+
+
+@mcp.tool()
+def get_visual_objects() -> dict:
+    """List the approved data blocks for source-linked HTML dashboards and reports."""
+    return visual_objects()
+
+
+@mcp.tool()
+def get_dashboard_html(client: str, technology: str = "") -> dict:
+    """Generate an interactive, branded HTML dashboard for an installed client and optional KPI technology term."""
+    if client not in catalog():
+        return {"error": "Unknown client", "available_clients": sorted(catalog())}
+    try:
+        return {"client": client, "technology": technology,
+                "html": render_dashboard(client, catalog()[client], load_theme(client), technology)}
+    except ValueError as error:
         return {"error": str(error)}
 
 
@@ -184,17 +220,18 @@ def get_html_report(client: str, kind: str = "executive", offer_hours: float | N
 
 
 @mcp.tool()
-def analyze_attached_fingerprint(scenario: str, ctx: Context, client_label: str = "", reference_client: str = "",
+def analyze_attached_fingerprint(scenario: str, ctx: Context, client_label: str = "", reference_client: str = "", technology: str = "",
                                  offer_hours: float | None = None, hourly_rate: float | None = None,
                                  downtime_hours: float | None = None, downtime_cost_per_hour: float | None = None) -> dict:
     """Analyze the latest XLSX and optional DOCX attached in this LibreChat conversation.
 
-    Valid scenarios: analysis, executive, commercial, dashboard, executive_html, commercial_html.
+    Valid scenarios: analysis, executive, commercial, dashboard, dashboard_html, executive_html, commercial_html.
     client_label is optional display text.
     Set reference_client to an installed client name only when the user requests that comparison.
+    technology filters dashboard_html by KPI name or category.
     Uploaded evidence remains separate from the installed reference.
     """
-    if scenario not in {"analysis", "executive", "commercial", "dashboard", "executive_html", "commercial_html"}:
+    if scenario not in {"analysis", "executive", "commercial", "dashboard", "dashboard_html", "executive_html", "commercial_html"}:
         return {"error": "Unknown scenario"}
     request = ctx.request_context.request
     token = os.environ.get("FINGERPRINT_BRIDGE_TOKEN", "")
@@ -217,6 +254,11 @@ def analyze_attached_fingerprint(scenario: str, ctx: Context, client_label: str 
         result = technical_analysis(client, attached["kpis"], load_setup("analysis"))
     elif scenario == "dashboard":
         result = dashboard_data(client, attached["kpis"])
+    elif scenario == "dashboard_html":
+        try:
+            result = {"html": render_dashboard(client, attached["kpis"], load_theme(client), technology)}
+        except ValueError as error:
+            return {"error": str(error)}
     elif "details" not in attached:
         return {"error": "Attach the matching Performance DOCX for this scenario", "client": client}
     elif scenario.endswith("_html"):

@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "objects": [
+    {"id": "metric", "purpose": "Número principal com unidade, contexto e fonte", "data": ["value", "label", "source"]},
+    {"id": "status_bar", "purpose": "Distribuição de resultados de KPIs, sem misturar contagem de dispositivos", "data": ["status", "count", "total"]},
+    {"id": "deviation", "purpose": "Desvio com status, dispositivos afetados e linha de origem", "data": ["kpi", "result", "affected_devices", "source_row"]},
+    {"id": "commercial_scenario", "purpose": "Horas propostas pelo vendedor e custo hipotético com entradas declaradas", "data": ["offer_hours", "hourly_rate", "downtime_hours", "downtime_cost_per_hour"]},
+    {"id": "source", "purpose": "Rastro de arquivo, aba e linha para auditoria", "data": ["file", "sheet", "row"]}
+  ]
+}

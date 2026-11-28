@@ -15,13 +15,13 @@ O MCP nunca altera a referência instalada. O XLSX é lido pela aba `Table of co
 
 1. O LibreChat seleciona `Diagnóstico Fingerprint` em cada chat novo. A especificação restringe o modelo ao Gemini Flash-Lite, inclui o MCP e habilita Artifacts.
 2. Uma pergunta simples usa as ferramentas de consulta. Um pedido de dashboard usa `get_dashboard_data` ou `scenario=dashboard`; o MCP retorna dados compactos com fonte e o modelo monta a visualização.
-3. Um pedido de relatório HTML usa `get_html_report` ou `scenario=executive_html/commercial_html`. O HTML sai de um template auditável e do tema em `config/report_theme.json`; o modelo o apresenta como Artifact.
+3. Um pedido de dashboard HTML usa `get_dashboard_html` ou `scenario=dashboard_html`, com filtro opcional por termo de tecnologia. O backend monta os blocos aprovados em `config/visual_objects.json` e preserva a fonte de cada desvio. Um pedido de relatório HTML usa `get_html_report` ou `scenario=executive_html/commercial_html`. O modelo apresenta o HTML retornado como Artifact.
 4. A comparação com a referência instalada só ocorre quando `reference_client` é informado. O contexto livre do usuário permanece rotulado separadamente.
 5. Antes de criar um Artifact visual, o modelo consulta `get_visual_brief`. A ferramenta lista apenas imagens declaradas e existentes em arquivo. Quando precisa da aparência de uma referência, chama `get_visual_reference`, que retorna a imagem pelo MCP. O HTML usa a paleta do cliente quando ela existe.
 
 ## Identidade visual por cliente
 
-Crie `APP_DATA_DIR/branding/resnick/brand.json` usando [`config/brand.example.json`](../config/brand.example.json) como ponto de partida. Para cada referência visual, salve a imagem no mesmo diretório (ou em subdiretório) e adicione um objeto `{"file":"layout.png","role":"layout","notes":"Descrição factual da composição"}` à lista `references`. São aceitos PNG, JPEG e WebP de até 5 MiB; o MCP rejeita caminhos fora da pasta, arquivos ausentes e mais de dez referências. As notas orientam o visual, mas não alteram regras nem números. Sem arquivo do cliente, vale a paleta padrão do produto e a lista de referências fica vazia.
+Os temas incluídos em [`config/brands`](../config/brands) representam ABB e três identidades fictícias para demonstrar variações. Crie `APP_DATA_DIR/branding/resnick/brand.json` usando [`config/brand.example.json`](../config/brand.example.json) como ponto de partida para substituir o tema incluído. Para cada referência visual, salve a imagem no mesmo diretório (ou em subdiretório) e adicione um objeto `{"file":"layout.png","role":"layout","notes":"Descrição factual da composição"}` à lista `references`. São aceitos PNG, JPEG e WebP de até 5 MiB; o MCP rejeita caminhos fora da pasta, arquivos ausentes e mais de dez referências. As notas orientam o visual, mas não alteram regras nem números. Um cliente sem tema próprio usa a paleta ABB.
 
 ## Conversa comercial
 

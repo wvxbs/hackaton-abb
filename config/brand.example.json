@@ -1,4 +1,9 @@
 {
+  "identity": {
+    "label": "Nome do cliente",
+    "status": "client_provided",
+    "direction": "Descreva a direção visual aprovada pelo cliente."
+  },
   "palette": {
     "brand": "#1f2937",
     "accent": "#ef4444",

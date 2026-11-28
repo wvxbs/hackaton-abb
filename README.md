@@ -7,13 +7,13 @@ O fluxo de ingestão, recuperação e geração está descrito em [`docs/data-fl
 ## Iniciar localmente
 
 1. Copie `.env.example` para `.env`.
-   No servidor, mantenha `APP_DATA_DIR=/srv/appdata/hackaton-abb`. Em outra máquina, defina um caminho absoluto gravável para o diretório persistente.
+   No servidor, mantenha `APP_DATA_DIR=/srv/appdata/hackaton-abb`. Em outra máquina, defina um caminho absoluto gravável para o diretório persistente. `PORT` é a porta publicada no host; dentro do Compose, LibreChat continua em `chat:3080`, Fingerprint em `fingerprint:8000` e MongoDB em `mongodb:27017`. No homelab, por exemplo, use `PORT=10000` e `PUBLIC_BASE_URL=http://NOME-TAILSCALE:10000` (ou a URL HTTPS do proxy). A URL pública deve ser alcançável pelos navegadores dos usuários; ela não é usada para a comunicação entre contêineres.
 2. Gere os cinco segredos antes de iniciar:
    - `CREDS_KEY`: `openssl rand -hex 32`
    - `CREDS_IV`: `openssl rand -hex 16`
    - `JWT_SECRET`: `openssl rand -hex 32`
    - `JWT_REFRESH_SECRET`: `openssl rand -hex 32`
-   - `FINGERPRINT_BRIDGE_TOKEN`: `openssl rand -hex 32`
+   - `FINGERPRINT_BRIDGE_TOKEN`: gere localmente com `openssl rand -hex 32` e cole o resultado no `.env`. Cada membro pode usar um valor próprio; o Compose o compartilha entre LibreChat e Fingerprint nessa instalação. Não envie o `.env` ao grupo.
 3. Crie `APP_DATA_DIR/fingerprint` e copie para lá os arquivos XLSX e DOCX dos clientes. Para Resnick, os nomes esperados são `Cliente Resnick - todos os KPIs.xlsx` e `Cliente Resnick_Performance_Detailed_AllResults_English.docx`.
 4. Execute `docker compose up -d --build`.
 5. Abra <http://localhost:3080> e crie a primeira conta.
@@ -26,11 +26,14 @@ Para gerar o primeiro resumo, peça: **"Use a ferramenta get_executive_report pa
 
 Para analisar arquivos novos, anexe diretamente na mesma mensagem **um XLSX Fingerprint** e, para os cenários executivo e comercial, também o **DOCX de Performance** correspondente. Os nomes são livres; o conteúdo precisa seguir o layout Fingerprint. Peça **"Analise a planilha anexada e mostre os totais e as fontes."** Para comparar, indique a referência instalada, por exemplo **"Compare este anexo com Resnick."** A ferramenta lê somente os anexos da última mensagem com arquivos naquela conversa e associa os arquivos à conta autenticada. Um novo anexo não substitui o catálogo instalado.
 
-Peça **"Monte um dashboard dos resultados de Resnick"** para gerar um Artifact visual a partir de `get_dashboard_data`. Peça **"Gere o relatório executivo HTML de Resnick"** para usar `get_html_report`; o tema é controlado por [`config/report_theme.json`](config/report_theme.json). As cinco cores são `brand`, `accent`, `background`, `surface` e `text`, em hexadecimal. Com arquivos anexados, os modos MCP correspondentes são `dashboard`, `executive_html` e `commercial_html`.
+Peça **"Mostre a situação de 800xA em Resnick como dashboard"** para gerar um Artifact HTML com `get_dashboard_html`; o painel permite buscar KPIs, filtrar Error/Warning, abrir a fonte e imprimir. Para um anexo, peça o mesmo usando `scenario="dashboard_html"`. O termo de tecnologia é buscado nos nomes e categorias dos KPIs; não é uma taxonomia de tecnologias. Peça **"Gere o relatório executivo HTML de Resnick"** para usar `get_html_report`. O tema base ABB está em [`config/report_theme.json`](config/report_theme.json), e os cinco campos de cor são `brand`, `accent`, `background`, `surface` e `text`.
 
-Para identidade própria por cliente, crie `APP_DATA_DIR/branding/<cliente>/brand.json` a partir de [`config/brand.example.json`](config/brand.example.json) e coloque ali as imagens de referência declaradas no JSON. O MCP expõe somente referências visuais que existam como arquivos; o relatório HTML usa a paleta do cliente. Veja o formato e os limites em [`docs/data-flow.md`](docs/data-flow.md).
+O produto traz quatro temas em [`config/brands`](config/brands): ABB como base e Halliday, Laplace e Resnick como identidades **fictícias de demonstração**. Para trocar uma identidade sem reconstruir a imagem, crie `APP_DATA_DIR/branding/<cliente>/brand.json` a partir de [`config/brand.example.json`](config/brand.example.json); esse arquivo tem precedência. As imagens de referência declaradas devem existir nessa pasta. O catálogo auditável de blocos está em [`config/visual_objects.json`](config/visual_objects.json) e é exposto por `get_visual_objects`. Veja o fluxo em [`docs/data-flow.md`](docs/data-flow.md).
 
-A configuração atual publica a porta 3080 em todas as interfaces. Contas, conversas, uploads, MongoDB, arquivos Fingerprint e relatórios exportados persistem em subdiretórios de `APP_DATA_DIR`; `docker compose up -d --build` preserva esses dados. Faça backup desse diretório para conservar o estado entre servidores. Antes de compartilhar a instância fora de uma rede confiável, configure HTTPS e controle de cadastro e acesso.
+Na tela inicial do LibreChat, quatro sugestões clicáveis mostram consultas, dashboard, diagnóstico e pauta comercial. Se o usuário perguntar "o que posso fazer?", o assistente consulta `get_guided_actions` e oferece ações em linguagem comum. As respostas e explicações devem ser em português claro; nomes técnicos originais e fontes são preservados para auditoria. Os templates HTML têm rótulos em português. Os achados e recomendações de origem ainda estão em inglês no HTML determinístico; ao montar o Artifact, o modelo recebe instrução para traduzi-los e manter o original em um detalhe expansível.
+
+A configuração publica a porta definida em `PORT` em todas as interfaces. Contas, conversas, uploads, MongoDB, arquivos Fingerprint e relatórios exportados persistem em subdiretórios de `APP_DATA_DIR`; `docker compose up -d --build` preserva esses dados. Faça backup desse diretório para conservar o estado entre servidores. Antes de compartilhar a instância fora de uma rede confiável, configure HTTPS e controle de cadastro e acesso.
+O Compose aguarda MongoDB e Fingerprint ficarem prontos antes de iniciar o chat. Depois de mudar `PORT` ou `PUBLIC_BASE_URL`, execute `docker compose up -d --force-recreate chat` para aplicar a URL pública. `librechat.yaml` mantém o MCP em `http://fingerprint:8000/mcp`, independente da porta publicada no host.
 
 Para exportar o resumo de Resnick pelo contêiner que já executa o MCP, use `docker compose exec -T fingerprint poetry run python -m backend.report Resnick`. Para gerar o PDF de uma página, use `docker compose exec -T fingerprint poetry run python -m backend.onepage Resnick`. Para gerar HTML com o tema configurado, use `docker compose exec -T fingerprint poetry run python -m backend.html_report executive Resnick` ou troque `executive` por `commercial`. Os arquivos serão gravados em `APP_DATA_DIR/reports/`. Ao substituir arquivos Fingerprint, reinicie o serviço com `docker compose restart fingerprint` para atualizar o catálogo em memória.
 
@@ -48,7 +51,7 @@ docker compose exec -T fingerprint poetry run python -m backend.html_report exec
 docker compose exec -T fingerprint test -s /data/reports/resnick-executive.md
 ```
 
-O esperado é ver `chat`, `fingerprint` e `mongodb` ativos, quatorze testes com `OK` e os arquivos `APP_DATA_DIR/reports/resnick-executive.md` e `APP_DATA_DIR/reports/resnick-onepage.pdf`. O PDF é gerado de forma determinística e deve ter exatamente uma página. No relatório, Resnick deve ter 306 KPIs registrados e 9 resultados `Error` em Performance. Para validar o fluxo completo com Gemini, use a pergunta de exemplo acima; confira os números e as fontes contra o arquivo exportado.
+O esperado é ver `chat`, `fingerprint` e `mongodb` ativos, os testes com `OK` e os arquivos `APP_DATA_DIR/reports/resnick-executive.md` e `APP_DATA_DIR/reports/resnick-onepage.pdf`. O PDF é gerado de forma determinística e deve ter exatamente uma página. No relatório, Resnick deve ter 306 KPIs registrados e 9 resultados `Error` em Performance. Para validar o fluxo completo com Gemini, use a pergunta de exemplo acima; confira os números e as fontes contra o arquivo exportado.
 
 ## Três cenários do hackathon
 

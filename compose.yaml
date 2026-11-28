@@ -7,6 +7,8 @@ services:
     environment:
       HOST: 0.0.0.0
       PORT: 3080
+      DOMAIN_CLIENT: ${PUBLIC_BASE_URL:-http://localhost:${PORT:-3080}}
+      DOMAIN_SERVER: ${PUBLIC_BASE_URL:-http://localhost:${PORT:-3080}}
       MONGO_URI: mongodb://mongodb:27017/LibreChat
       LIBRECHAT_TEMP_CREDENTIALS_PATH: /app/data/.env.temp
       CONFIG_PATH: /app/librechat.yaml
@@ -15,8 +17,12 @@ services:
       - ${APP_DATA_DIR:-/srv/appdata/hackaton-abb}/librechat-data:/app/data
       - ${APP_DATA_DIR:-/srv/appdata/hackaton-abb}/uploads:/app/uploads
     depends_on:
-      - mongodb
-      - fingerprint
+      mongodb:
+        condition: service_healthy
+      fingerprint:
+        condition: service_healthy
+    networks:
+      - app
     restart: unless-stopped
 
   fingerprint:
@@ -37,7 +43,16 @@ services:
       - ${APP_DATA_DIR:-/srv/appdata/hackaton-abb}/branding:/data/branding:ro
       - ${APP_DATA_DIR:-/srv/appdata/hackaton-abb}/uploads:/data/uploads:ro
     depends_on:
-      - mongodb
+      mongodb:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8000), 2).close()"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 20s
+    networks:
+      - app
     restart: unless-stopped
 
   mongodb:
@@ -45,4 +60,15 @@ services:
     command: mongod --noauth
     volumes:
       - ${APP_DATA_DIR:-/srv/appdata/hackaton-abb}/mongodb:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand({ping:1}).ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    networks:
+      - app
     restart: unless-stopped
+
+networks:
+  app:

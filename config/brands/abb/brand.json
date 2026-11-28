@@ -1,0 +1,15 @@
+{
+  "identity": {
+    "label": "ABB",
+    "status": "product",
+    "direction": "Base clara, espaços generosos, tipografia técnica e vermelho em destaques pontuais."
+  },
+  "palette": {
+    "brand": "#17191d",
+    "accent": "#e2231a",
+    "background": "#f3f4f5",
+    "surface": "#ffffff",
+    "text": "#20252b"
+  },
+  "references": []
+}
