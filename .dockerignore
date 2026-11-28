@@ -1,0 +1,10 @@
+.env
+appdata
+.git
+.idea
+.venv
+__pycache__
+*.pyc
+tests
+README.md
+THIRD_PARTY_NOTICES.md
