@@ -5,7 +5,7 @@ services:
       - "${PORT:-3080}:3080"
     env_file: .env
     environment:
-      CUSTOM_FOOTER: "Atalhos no chat · Digite menu, fontes, desvios, One Page ou pauta comercial."
+      CUSTOM_FOOTER: "Atalhos no chat · Ferramenta de Análise · One Page Executivo (para o cliente) · Estratégia Comercial (interna ABB)"
       HOST: 0.0.0.0
       PORT: 3080
       DOMAIN_CLIENT: ${PUBLIC_BASE_URL:-http://localhost:${PORT:-3080}}

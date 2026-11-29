@@ -1,10 +1,10 @@
 {
   "id": "executive",
-  "title": "Resumo executivo Fingerprint",
+  "title": "One Page Executivo (para o cliente)",
   "model": "gemini-3.5-flash-lite",
   "temperature": 0,
   "max_output_tokens": 1600,
-  "conversation_starter": "Mostre o resumo executivo de Resnick.",
+  "conversation_starter": "One Page Executivo (para o cliente) — Resnick",
   "tool": "get_html_report",
   "attachment_tool": "analyze_attached_fingerprint",
   "prompt": "prompts/executive.md",

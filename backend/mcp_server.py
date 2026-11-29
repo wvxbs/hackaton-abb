@@ -74,10 +74,9 @@ def get_guided_actions(client: str = "") -> dict:
     target = client or (available[0] if available else "")
     return {"available_clients": available, "selected_client": client,
             "actions": [
-                {"label": "Explorar desvios", "example": f"Quais são os principais desvios de {target}?", "tool": "get_technical_analysis"},
-                {"label": "Ver uma tecnologia", "example": f"Mostre a situação de Performance em {target} como dashboard.", "tool": "get_dashboard_html"},
-                {"label": "One Page Executivo", "example": f"Prepare um diagnóstico executivo em português para {target}.", "tool": "get_html_report"},
-                {"label": "Abrir pauta comercial interativa", "example": f"Pauta comercial interna de {target}", "tool": "get_html_report"},
+                {"label": 'Ferramenta de Análise', "example": f"Mostre a situação de Performance em {target} como dashboard.", "tool": "get_dashboard_html"},
+                {"label": "One Page Executivo (para o cliente)", "example": f"One Page Executivo (para o cliente) — {target}", "tool": "get_html_report"},
+                {"label": "Estratégia Comercial (interna ABB)", "example": f"Estratégia Comercial (interna ABB) — {target}", "tool": "get_html_report"},
                 {"label": "Analisar anexo", "example": "Anexei um Fingerprint XLSX; analise os desvios e explique os próximos passos.", "tool": "analyze_attached_fingerprint"},
             ]}
 
@@ -352,7 +351,7 @@ def analyze_attached_fingerprint(scenario: str, ctx: Context, client_label: str 
     if scenario == "sources":
         result = {"source_file": attached["kpis"]["source_file"], "total_kpis": attached["kpis"]["total_kpis"],
                   "performance_file": attached.get("overview", {}).get("source_file"),
-                  "available_deliverables": ["Painel técnico"] + (["Resumo executivo", "Pauta comercial"] if "details" in attached else [])}
+                  "available_deliverables": ["Ferramenta de Análise"] + (["One Page Executivo (para o cliente)", "Estratégia Comercial (interna ABB)"] if "details" in attached else [])}
     elif scenario == "analysis":
         result = technical_analysis(client, attached["kpis"], load_setup("analysis"), attached.get("details", []))
     elif scenario == "dashboard":

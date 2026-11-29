@@ -85,10 +85,10 @@ def render_dashboard(client: str, kpis: dict, theme: dict, technology: str = "")
     ) or '<p class="empty">Sem desvios Error ou Warning neste recorte.</p>'
     css = ";".join(f"--{key}:{value}" for key, value in theme.items())
     scope = technology or "Toda a base"
-    return f'''<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{e(scope)} | {e(client)}</title>
+    return f'''<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ferramenta de Análise · {e(scope)} | {e(client)}</title>
 <style>:root{{{css};color-scheme:light}}
 {DASHBOARD_CSS}{CHART_CSS}</style></head>
-<body><header class="hero"><div class="eyebrow">Fingerprint / painel de tecnologia</div><h1>{e(scope)}</h1><p>{e(client)} · Dados extraídos do Fingerprint. Use os desvios como ponto de partida para validação técnica e conversa comercial.</p></header>
+<body><header class="hero"><div class="eyebrow">Fingerprint · {e(scope)}</div><h1>Ferramenta de Análise</h1><p>{e(client)} · Dados extraídos do Fingerprint. Use os desvios como ponto de partida para validação técnica e conversa comercial.</p></header>
 <main><div class="grid"><div class="card"><strong>{total}</strong><span>KPIs no recorte</span></div><div class="card" data-result="Error"><strong>{counts["Error"]}</strong><span>KPIs com erro</span></div><div class="card" data-result="Warning"><strong>{counts["Warning"]}</strong><span>KPIs que pedem atenção</span></div><div class="card"><strong>{len(deviations)}</strong><span>Desvios em destaque (até 30)</span></div></div>
 {visual_summary(selected, "desvios", "Investigar os desvios")}
 <details><summary>Consultar todos os status</summary>{bars}</details>

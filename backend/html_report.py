@@ -30,7 +30,7 @@ def render_report(kind: str, client: str, kpis: dict, details: list[dict], overv
         raise ValueError("Unknown HTML report kind")
     e = lambda value: escape(str(value), quote=True)
     css = ";".join(f"--{key}:{value}" for key, value in theme.items())
-    title = "Diagnóstico executivo" if kind == "executive" else "Pauta comercial interna"
+    title = "One Page Executivo (para o cliente)" if kind == "executive" else "Estratégia Comercial (interna ABB)"
     rows = "".join(
         f"<tr><th>{e(category)}</th><td>{e(counts.get('Error', 0))}</td><td>{e(counts.get('Warning', 0))}</td><td>{e(counts.get('Passed', 0))}</td></tr>"
         for category, counts in kpis["by_category"].items()
@@ -56,7 +56,6 @@ def render_report(kind: str, client: str, kpis: dict, details: list[dict], overv
                       f"<details><summary>Ver diagnóstico e evidência</summary><p>{e(item['kpi'])} · {e(item['finding'])}</p>"
                       f"<p>{e(item['fingerprint_recommendation'])}</p><small>{e(source['kpi']['file'])}, linha {e(source['kpi']['row'])} · "
                       f"{e(source['detail']['file'])}, parágrafo {e(source['detail']['paragraph'])}</small></details></article>")
-        title = "One Page Executivo"
         errors = sum(group.get("Error", 0) for group in kpis["by_category"].values())
         warnings = sum(group.get("Warning", 0) for group in kpis["by_category"].values())
         note = f"A avaliação identificou {errors} indicadores com erro e {warnings} em atenção."
