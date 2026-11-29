@@ -126,7 +126,24 @@ def render_report(kind: str, client: str, kpis: dict, details: list[dict], overv
 <body><header><h1>{e(title)}</h1><p>{e(client)}</p></header><main><p class="lead">{e(note)}</p><div class="grid"><article><h2>{e(kpis['total_kpis'])}</h2><p>KPIs registrados</p></article><article><h2>{e(overview['reported_nodes']['value'])}</h2><p>Nós reportados</p></article><article><h2>{e(overview['analyzed_nodes']['value'])}</h2><p>Nós analisados</p></article></div><section class="panel"><h2>Resultados por categoria</h2><table><thead><tr><th>Categoria</th><th>Erro</th><th>Atenção</th><th>Conforme</th></tr></thead><tbody>{rows}</tbody></table><small>Fonte: {e(kpis['source_file'])}, aba Table of content. Contagens de KPIs, não de dispositivos.</small></section>{terms_section}<section><h2>{'Ações para triagem' if kind == 'executive' else 'Sinais para qualificação'}</h2>{cards}</section><footer><small>Cobertura: {e(overview['source_file'])}, parágrafos XML {e(overview['reported_nodes']['source_paragraph'])} e {e(overview['analyzed_nodes']['source_paragraph'])}. Gerado a partir de fontes Fingerprint.</small></footer></main></body></html>"""
 
 
+    html = html.replace("</style>", REPORT_CONTRAST_CSS + "</style>", 1)
     return html.removesuffix("</body></html>") + script + "</body></html>"
+
+
+REPORT_CONTRAST_CSS = """
+:root{color-scheme:light}
+body{background:#fff;color:#17212b;font-size:17px;line-height:1.55}
+header{background:#17212b;border-bottom:6px solid var(--accent)}
+h2,summary,.grid article h2{color:#17212b}
+article,.panel,.lead{background:#f3f6fa;border-color:#a7b2bf}
+article{border-top-color:var(--accent)}
+th{background:#e2e9f1}
+small{color:#344454;opacity:1;font-size:.9rem}
+input,button{font:inherit;max-width:100%;min-height:2.5rem}
+input:focus-visible,button:focus-visible{outline:3px solid #174a81;outline-offset:2px}
+#estimate{display:block;font-size:clamp(1.5rem,4vw,2.5rem);color:#123d68}
+#package-scope,[data-package-state]{font-weight:700}
+"""
 
 
 ESTIMATE_SCRIPT = """<script>

@@ -16,7 +16,7 @@ from backend.dashboard import render_dashboard, visual_objects
 from backend.detailed import read_details, read_overview
 from backend.html_report import load_theme, render_report
 from backend.ingest import read_kpis
-from backend.report import build_report, load_policy
+from backend.report import load_policy
 from backend.scenarios import commercial_strategy, dashboard_data, load_pricing_reference, load_setup, technical_analysis
 from backend.uploads import compare_to_reference, read_attached
 
@@ -126,12 +126,8 @@ def get_detailed_findings(client: str, result: str = "Error", limit: int = 20) -
 
 @mcp.tool()
 def get_executive_report(client: str) -> dict:
-    """Generate a Markdown-only executive report. Use get_html_report(kind="executive") for the default visual deliverable."""
-    if client not in catalog():
-        return {"error": "Unknown client", "available_clients": sorted(catalog())}
-    if client not in detailed_catalog() or client not in overview_catalog():
-        return {"error": "Detailed Performance report not found for client"}
-    return {"client": client, "report_markdown": build_report(client, catalog()[client], detailed_catalog()[client], overview_catalog()[client], load_policy())}
+    """Return the executive HTML report, including for older saved agent configurations."""
+    return get_html_report(client, kind="executive")
 
 
 @mcp.tool()
@@ -273,14 +269,12 @@ def analyze_attached_fingerprint(scenario: str, ctx: Context, client_label: str 
             return {"error": str(error)}
     elif "details" not in attached:
         return {"error": "Attach the matching Performance DOCX for this scenario", "client": client}
-    elif scenario.endswith("_html"):
+    elif scenario in {"executive", "executive_html", "commercial_html"}:
         try:
             result = {"html": render_report(scenario.removesuffix("_html"), client, attached["kpis"], attached["details"], attached["overview"], load_theme(client),
                                             offer_hours, hourly_rate, downtime_hours, downtime_cost_per_hour)}
         except ValueError as error:
             return {"error": str(error)}
-    elif scenario == "executive":
-        result = {"client": client, "report_markdown": build_report(client, attached["kpis"], attached["details"], attached["overview"], load_policy())}
     else:
         try:
             result = commercial_strategy(client, attached["kpis"], attached["details"], attached["overview"], load_setup("commercial"),
