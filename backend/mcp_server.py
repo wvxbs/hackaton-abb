@@ -126,7 +126,7 @@ def get_detailed_findings(client: str, result: str = "Error", limit: int = 20) -
 
 @mcp.tool()
 def get_executive_report(client: str) -> dict:
-    """Generate a source-linked Performance executive report using the explicit report policy."""
+    """Generate a Markdown-only executive report. Use get_html_report(kind="executive") for the default visual deliverable."""
     if client not in catalog():
         return {"error": "Unknown client", "available_clients": sorted(catalog())}
     if client not in detailed_catalog() or client not in overview_catalog():

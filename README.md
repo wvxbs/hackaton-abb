@@ -17,7 +17,7 @@ O fluxo de ingestão, recuperação e geração está descrito em [`docs/data-fl
 
 Para verificar a integração, pergunte: **"Liste os clientes disponíveis e mostre os KPIs de Performance com resultado Error para Resnick, citando arquivo, aba e linha de origem."** A resposta deve indicar 9 KPIs de Performance com Error para Resnick; a contagem de dispositivos é uma métrica separada.
 
-Para gerar o primeiro resumo, peça: **"Use a ferramenta get_executive_report para Resnick e mostre o relatório retornado sem alterar os números nem as recomendações."**
+Para gerar o primeiro resumo, peça **"Relatório executivo de Resnick"**. O formato padrão é Artifact HTML.
 
 Para analisar arquivos novos, anexe diretamente na mesma mensagem **um XLSX Fingerprint** e, para os cenários executivo e comercial, também o **DOCX de Performance** correspondente. Os nomes são livres; o conteúdo precisa seguir o layout Fingerprint. Peça **"Analise a planilha anexada e mostre os totais e as fontes."** Para comparar, indique a referência instalada, por exemplo **"Compare este anexo com Resnick."** A ferramenta lê somente os anexos da última mensagem com arquivos naquela conversa e associa os arquivos à conta autenticada. Um novo anexo não substitui o catálogo instalado.
 
@@ -66,7 +66,7 @@ Os arquivos aparecem em `APP_DATA_DIR/reports`. A pauta comercial demonstra o cu
 | Entrega | Base instalada | Arquivos anexados | Configuração | Instruções do agente |
 | --- | --- | --- | --- | --- |
 | Ferramenta de análise técnica | `get_technical_analysis` | `analyze_attached_fingerprint(scenario="analysis")` | [`analysis.json`](config/scenarios/analysis.json) | [`analysis.md`](prompts/analysis.md) |
-| Resumo executivo para o cliente | `get_executive_report` | `analyze_attached_fingerprint(scenario="executive")` | [`executive.json`](config/scenarios/executive.json) | [`executive.md`](prompts/executive.md) |
+| Resumo executivo para o cliente | `get_html_report(kind="executive")` | `analyze_attached_fingerprint(scenario="executive_html")` | [`executive.json`](config/scenarios/executive.json) | [`executive.md`](prompts/executive.md) |
 | Estratégia comercial interna | `get_commercial_strategy` | `analyze_attached_fingerprint(scenario="commercial")` | [`commercial.json`](config/scenarios/commercial.json) | [`commercial.md`](prompts/commercial.md) |
 
 O backend lê as regras dos JSON. Para criar um agente salvo no LibreChat, use o Agent Builder e configure nome, modelo, temperatura, limite de saída, ferramenta MCP e frase inicial conforme o JSON; cole o Markdown correspondente nas instruções. Esses arquivos não criam agentes automaticamente na conta. Cada agente usa uma ferramenta principal que devolve dados já resumidos, para reduzir tokens e evitar que o modelo conte planilhas ou invente resultados. O modelo padrão é `gemini-3.5-flash-lite`, validado com chamadas MCP nesta instância; isso não é fine-tuning de pesos do modelo.

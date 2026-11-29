@@ -5,7 +5,7 @@
   "temperature": 0,
   "max_output_tokens": 1600,
   "conversation_starter": "Mostre o resumo executivo de Resnick.",
-  "tool": "get_executive_report",
+  "tool": "get_html_report",
   "attachment_tool": "analyze_attached_fingerprint",
   "prompt": "prompts/executive.md",
   "version": 1,
