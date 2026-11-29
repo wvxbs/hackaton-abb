@@ -4,7 +4,7 @@
   "model": "gemini-3.5-flash-lite",
   "temperature": 0,
   "max_output_tokens": 700,
-  "conversation_starter": "Ferramenta de Análise — Resnick",
+  "conversation_starter": "Ferramenta de Análise",
   "tool": "get_technical_analysis",
   "attachment_tool": "analyze_attached_fingerprint",
   "prompt": "prompts/analysis.md",

@@ -4,7 +4,7 @@
   "model": "gemini-3.5-flash-lite",
   "temperature": 0,
   "max_output_tokens": 900,
-  "conversation_starter": "Estratégia Comercial (interna ABB) — Resnick",
+  "conversation_starter": "Estratégia Comercial (interna ABB)",
   "tool": "get_html_report",
   "attachment_tool": "analyze_attached_fingerprint",
   "prompt": "prompts/commercial.md",

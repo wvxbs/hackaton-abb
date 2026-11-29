@@ -71,12 +71,12 @@ def get_guided_actions(client: str = "") -> dict:
     available = sorted(catalog())
     if client and client not in catalog():
         return {"error": "Unknown client", "available_clients": available}
-    target = client or (available[0] if available else "")
+    suffix = f" — {client}" if client else ""
     return {"available_clients": available, "selected_client": client,
             "actions": [
-                {"label": 'Ferramenta de Análise', "example": f"Mostre a situação de Performance em {target} como dashboard.", "tool": "get_dashboard_html"},
-                {"label": "One Page Executivo (para o cliente)", "example": f"One Page Executivo (para o cliente) — {target}", "tool": "get_html_report"},
-                {"label": "Estratégia Comercial (interna ABB)", "example": f"Estratégia Comercial (interna ABB) — {target}", "tool": "get_html_report"},
+                {"label": 'Ferramenta de Análise', "example": f"Ferramenta de Análise{suffix}", "tool": "get_dashboard_html"},
+                {"label": "One Page Executivo (para o cliente)", "example": f"One Page Executivo (para o cliente){suffix}", "tool": "get_html_report"},
+                {"label": "Estratégia Comercial (interna ABB)", "example": f"Estratégia Comercial (interna ABB){suffix}", "tool": "get_html_report"},
                 {"label": "Analisar anexo", "example": "Anexei um Fingerprint XLSX; analise os desvios e explique os próximos passos.", "tool": "analyze_attached_fingerprint"},
             ]}
 
