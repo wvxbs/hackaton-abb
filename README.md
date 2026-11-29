@@ -1,3 +1,9 @@
+Integrantes do Grupo:
+Gabriel Ferreira
+Guilherme Castro
+Diogo Fassina
+Pedro Henrique Saraiva Arruda
+
 # Interface de chat para diagnóstico industrial
 
 Este repositório configura o [LibreChat v0.8.9](https://github.com/LibreChat-AI/LibreChat/releases/tag/v0.8.9) como interface do produto. O código da interface permanece no projeto original; aqui ficam somente as escolhas de implantação e apresentação, para que sejam fáceis de revisar. A licença MIT e seu aviso estão em [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
