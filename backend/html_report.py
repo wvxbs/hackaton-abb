@@ -50,15 +50,15 @@ def render_report(kind: str, client: str, kpis: dict, details: list[dict], overv
                                        offer_hours, hourly_rate, downtime_hours, downtime_cost_per_hour)
         cards = "".join(
             f"<article data-effort-status='{e(item['result'])}' data-devices='{e(item['affected_devices'])}' data-factor='{e(item['effort']['factor'])}'><h3>{e(item['kpi'])} · {e(STATUS_LABELS.get(item['result'], item['result']))}</h3>"
-            f"<p>{e(item['triage_points'])} pontos de triagem · {e(item['affected_devices'])} dispositivos com este status</p>"
-            f"<details><summary>Como chegamos a <span data-hours>{e(item['effort']['hours'])}</span> h</summary>"
+            f"<p>{e(item['affected_devices'])} {'dispositivo afetado' if item['affected_devices'] == 1 else 'dispositivos afetados'} · "
+            f"<strong><span data-hours>{e(item['effort']['hours'])}</span> h estimadas</strong></p><p data-package-state></p>"
+            f"<details><summary>Conferir cálculo e prioridade</summary>"
             f"<p data-formula>({e(item['effort']['base_hours'])} h pelo status + {e(item['affected_devices'])} dispositivos × "
             f"{e(item['effort']['hours_per_device'])} h) × {e(item['effort']['factor'])} + {e(item['effort']['validation_hours'])} h de validação.</p>"
             f"<p>{e(item['effort']['family'])}. {e(item['effort']['reason'])}</p>"
             f"<p>Pontos de triagem: status {e(item['point_breakdown']['status'])}, recomendação "
             f"{e(item['point_breakdown']['recommendation'])}, faixa de dispositivos {e(item['point_breakdown']['device_band'])}.</p></details>"
-            f"<p>{e(item['finding'])}</p>"
-            f"<p data-package-state></p>"
+            f"<details><summary>Consultar diagnóstico original e fontes</summary><p>{e(item['finding'])}</p>"
             f"<p><strong>Recomendação Fingerprint:</strong> {e(item['fingerprint_recommendation'])}</p>"
             f"<details><summary>Ver percurso do desvio ao serviço</summary><ol>"
             f"<li>Validar a evidência de {e(item['kpi'])} nos ativos afetados.</li>"
@@ -66,7 +66,7 @@ def render_report(kind: str, client: str, kpis: dict, details: list[dict], overv
             f"<li>Executar e validar a tarefa prevista em <span data-hours>{e(item['effort']['hours'])}</span> h.</li>"
             f"</ol></details>"
             f"<details><summary>Ver fontes</summary><small>Fontes: {e(item['sources']['kpi']['file'])}, linha {e(item['sources']['kpi']['row'])}; "
-            f"{e(item['sources']['detail']['file'])}, parágrafo {e(item['sources']['detail']['paragraph'])}</small></details></article>"
+            f"{e(item['sources']['detail']['file'])}, parágrafo {e(item['sources']['detail']['paragraph'])}</small></details></details></article>"
             for item in strategy["opportunities_to_qualify"]
         )
         terms = strategy["commercial_terms"]
@@ -85,15 +85,15 @@ def render_report(kind: str, client: str, kpis: dict, details: list[dict], overv
             for key, label, value in fields
         )
         planning = (
-            f"<section class='panel'><h2>Estimativa para planejamento</h2>"
+            f"<section class='panel'><h2>Esforço para atender todos os desvios selecionados</h2>"
             f"<p><strong><output id='estimate'>{e(estimate['total_hours'])} h · R$ {e(estimate['estimated_cost_brl'])}</output></strong></p>"
             f"<details><summary>Ajustar premissas deste cenário</summary><form id='effort-form'>"
             f"<div class='grid'>{inputs}</div><p><button type='reset'>Restaurar parâmetros de referência</button></p></form></details>"
             f"<details><summary>Arquivos usados nesta pauta</summary><ul><li>{e(kpis['source_file'])} · aba Table of content</li>"
-            f"<li>{e(overview['source_file'])} · relatório detalhado de Performance</li></ul></details>"
-            f"<small>Premissas de demonstração · política {e(estimate['version'])}. {e(estimate['scope'])}</small></section>"
+            f"<li>{e(overview['source_file'])} · relatório detalhado de Performance</li></ul>"
+            f"<small>Premissas de demonstração · política {e(estimate['version'])}. {e(estimate['scope'])}</small>"
         )
-        planning += f"<p><small>{e(estimate['reference_file'])} · {e(estimate['pricing_note'])}</small></p>"
+        planning += f"<p><small>{e(estimate['reference_file'])} · {e(estimate['pricing_note'])}</small></p></details></section>"
         labels = {"offer_hours": "Horas da oferta", "hourly_rate": "Tarifa por hora (R$)",
                   "downtime_hours": "Horas de parada hipotética", "downtime_cost_per_hour": "Custo de parada por hora (R$)"}
         offer = f"R$ {e(terms['offer_value_brl'])}" if terms["offer_value_brl"] is not None else "Pendente de horas e valor/hora"
@@ -109,21 +109,22 @@ def render_report(kind: str, client: str, kpis: dict, details: list[dict], overv
             for hours in terms["example_service_packages_hours"]
         )
         terms_section = (
-            f"<section class='panel'><h2>Oferta e impacto</h2><p>Sem valores informados, a oferta começa com as horas estimadas e a tarifa de referência. Ajuste antes de apresentar.</p><p>{packages}</p><div class='grid'>{offer_inputs}</div>"
+            f"<section class='panel'><h2>Proposta de serviço</h2>"
             f"<p>Horas escolhidas pelo vendedor: <output id='chosen-hours'>{chosen_hours}</output></p>"
             f"<p>Valor da oferta: <output id='offer-value'>{offer}</output></p>"
-            f"<p>Cenário de custo de parada: <output id='impact'>{impact}</output></p>"
-            f"<p id='package-scope' role='status'></p>"
+            f"<p id='package-scope' role='status'></p><p>Simular pacote · {packages}</p>"
+            f"<details><summary>Personalizar oferta e simular parada</summary><div class='grid'>{offer_inputs}</div><p>Cenário de custo de parada: <output id='impact'>{impact}</output></p>"
             f"<small>O pacote reserva a preparação e inclui tarefas inteiras em ordem de prioridade. "
             f"Um desvio que não couber fica pendente e o próximo elegível é avaliado. "
-            f"O custo de parada é hipotético e depende das entradas declaradas.</small></section>"
+            f"O custo de parada é hipotético e depende das entradas declaradas.</small></details></section>"
         )
-        note = "Pauta interna ABB. Pontos orientam a triagem comercial e não medem risco, custo ou esforço real."
-        terms_section = planning + terms_section
+        note = "Simulação interna ABB. Confirme o escopo e a tarifa com o cliente antes de apresentar a proposta."
+        terms_section = terms_section + planning
     script = ESTIMATE_SCRIPT if kind == "commercial" else ""
+    commercial = kind == "commercial"
     html = f"""<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{e(title)} — {e(client)}</title>
 <style>:root{{{css}}}*{{box-sizing:border-box}}body{{margin:0;background:var(--background);color:var(--text);font:16px/1.5 system-ui,sans-serif}}header{{background:linear-gradient(135deg,var(--brand),var(--brand) 70%,var(--accent));color:white;padding:2.5rem max(1.25rem,calc((100vw - 960px)/2));box-shadow:inset 0 -2px 0 #fff4,0 12px 24px #0002}}main{{max-width:960px;margin:auto;padding:1.5rem}}h1{{margin:0;font-size:clamp(2rem,5vw,3.25rem);line-height:1.1}}h2{{color:var(--brand)}}.lead{{border-left:5px solid var(--accent);padding:.6rem 1rem;background:var(--surface);border-radius:0 12px 12px 0}}.grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1rem}}article,.panel{{background:var(--surface);padding:1.2rem;border:1px solid #0001;border-radius:18px;margin:1rem 0;box-shadow:0 2px 2px #fff9 inset,0 10px 22px #00000013}}article{{border-top:4px solid var(--accent)}}.grid article h2{{font-size:2rem;margin:.1rem 0;color:var(--brand)}}table{{border-collapse:collapse;width:100%}}th,td{{text-align:left;padding:.6rem;border-bottom:1px solid #0002}}small{{color:var(--text);opacity:.72}}details{{margin-top:.7rem}}summary{{cursor:pointer;font-weight:600;color:var(--brand)}}summary:focus-visible{{outline:3px solid var(--accent);outline-offset:3px}}details small{{display:block;overflow-wrap:anywhere;margin-top:.5rem}}footer{{margin:2rem 0}}@media print{{body{{background:white}}header,article,.panel{{box-shadow:none;break-inside:avoid}}}}</style></head>
-<body><header><h1>{e(title)}</h1><p>{e(client)}</p></header><main><p class="lead">{e(note)}</p><div class="grid"><article><h2>{e(kpis['total_kpis'])}</h2><p>KPIs registrados</p></article><article><h2>{e(overview['reported_nodes']['value'])}</h2><p>Nós reportados</p></article><article><h2>{e(overview['analyzed_nodes']['value'])}</h2><p>Nós analisados</p></article></div><section class="panel"><h2>Resultados por categoria</h2><table><thead><tr><th>Categoria</th><th>Erro</th><th>Atenção</th><th>Conforme</th></tr></thead><tbody>{rows}</tbody></table><small>Fonte: {e(kpis['source_file'])}, aba Table of content. Contagens de KPIs, não de dispositivos.</small></section>{terms_section}<section><h2>{'Ações para triagem' if kind == 'executive' else 'Sinais para qualificação'}</h2>{cards}</section><footer><small>Cobertura: {e(overview['source_file'])}, parágrafos XML {e(overview['reported_nodes']['source_paragraph'])} e {e(overview['analyzed_nodes']['source_paragraph'])}. Gerado a partir de fontes Fingerprint.</small></footer></main></body></html>"""
+<body><header><h1>{e(title)}</h1><p>{e(client)}</p></header><main><p class="lead">{e(note)}</p>{terms_section}{'<details><summary>Consultar cobertura do diagnóstico</summary>' if commercial else ''}<div class="grid"><article><h2>{e(kpis['total_kpis'])}</h2><p>KPIs registrados</p></article><article><h2>{e(overview['reported_nodes']['value'])}</h2><p>Nós reportados</p></article><article><h2>{e(overview['analyzed_nodes']['value'])}</h2><p>Nós analisados</p></article></div><section class="panel"><h2>Resultados por categoria</h2><table><thead><tr><th>Categoria</th><th>Erro</th><th>Atenção</th><th>Conforme</th></tr></thead><tbody>{rows}</tbody></table><small>Fonte: {e(kpis['source_file'])}, aba Table of content. Contagens de KPIs, não de dispositivos.</small></section>{'</details>' if commercial else ''}<section><h2>{'Ações para triagem' if kind == 'executive' else 'Serviços avaliados para o pacote'}</h2>{cards}</section><footer><small>Cobertura: {e(overview['source_file'])}, parágrafos XML {e(overview['reported_nodes']['source_paragraph'])} e {e(overview['analyzed_nodes']['source_paragraph'])}. Gerado a partir de fontes Fingerprint.</small></footer></main></body></html>"""
 
 
     html = html.replace("</style>", REPORT_CONTRAST_CSS + "</style>", 1)
@@ -141,6 +142,7 @@ th{background:#e2e9f1}
 small{color:#344454;opacity:1;font-size:.9rem}
 input,button{font:inherit;max-width:100%;min-height:2.5rem}
 input:focus-visible,button:focus-visible{outline:3px solid #174a81;outline-offset:2px}
+#offer-value{font-weight:750;font-size:1.6rem;color:#123d68}
 #estimate{display:block;font-size:clamp(1.5rem,4vw,2.5rem);color:#123d68}
 #package-scope,[data-package-state]{font-weight:700}
 """
