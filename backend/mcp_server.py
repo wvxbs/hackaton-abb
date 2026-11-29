@@ -54,9 +54,11 @@ def overview_catalog() -> dict[str, dict]:
 
 @mcp.tool()
 def list_clients() -> list[dict]:
-    """List clients with Fingerprint KPI workbooks and their source files."""
+    """List installed clients with their XLSX, optional Performance DOCX and KPI totals."""
+    documents = {path.name for path in DATA_DIR.glob("Cliente *_Performance_Detailed_AllResults_English.docx") if path.is_file()}
     return [
-        {"client": client, "source_file": data["source_file"], "total_kpis": data["total_kpis"]}
+        {"client": client, "source_file": data["source_file"], "total_kpis": data["total_kpis"],
+         "performance_file": filename if (filename := f"Cliente {client}_Performance_Detailed_AllResults_English.docx") in documents else None}
         for client, data in catalog().items()
     ]
 
@@ -225,13 +227,13 @@ def analyze_attached_fingerprint(scenario: str, ctx: Context, client_label: str 
                                  downtime_hours: float | None = None, downtime_cost_per_hour: float | None = None) -> dict:
     """Analyze the latest XLSX and optional DOCX attached in this LibreChat conversation.
 
-    Valid scenarios: analysis, executive, commercial, dashboard, dashboard_html, executive_html, commercial_html.
+    Valid scenarios: sources, analysis, executive, commercial, dashboard, dashboard_html, executive_html, commercial_html.
     client_label is optional display text.
     Set reference_client to an installed client name only when the user requests that comparison.
     technology filters dashboard_html by KPI name or category.
     Uploaded evidence remains separate from the installed reference.
     """
-    if scenario not in {"analysis", "executive", "commercial", "dashboard", "dashboard_html", "executive_html", "commercial_html"}:
+    if scenario not in {"sources", "analysis", "executive", "commercial", "dashboard", "dashboard_html", "executive_html", "commercial_html"}:
         return {"error": "Unknown scenario"}
     request = ctx.request_context.request
     token = os.environ.get("FINGERPRINT_BRIDGE_TOKEN", "")
@@ -250,7 +252,11 @@ def analyze_attached_fingerprint(scenario: str, ctx: Context, client_label: str 
     if reference_client and reference_client not in catalog():
         return {"error": "Unknown reference client", "available_clients": sorted(catalog())}
     comparison = compare_to_reference(attached["kpis"], catalog()[reference_client]) if reference_client else None
-    if scenario == "analysis":
+    if scenario == "sources":
+        result = {"source_file": attached["kpis"]["source_file"], "total_kpis": attached["kpis"]["total_kpis"],
+                  "performance_file": attached.get("overview", {}).get("source_file"),
+                  "available_deliverables": ["Painel técnico"] + (["Resumo executivo", "Pauta comercial"] if "details" in attached else [])}
+    elif scenario == "analysis":
         result = technical_analysis(client, attached["kpis"], load_setup("analysis"))
     elif scenario == "dashboard":
         result = dashboard_data(client, attached["kpis"])
