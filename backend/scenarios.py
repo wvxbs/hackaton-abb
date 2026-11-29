@@ -17,22 +17,36 @@ def load_setup(name: str) -> dict:
     return setup
 
 
-def recommend(kpi, category, rules):
-    rule = next((r for r in rules if r["match"] in kpi.casefold()), None)
-    if rule:
-        return {key: rule[key] for key in ("action", "risk", "verify")}
-    area = {"Security": "segurança", "Performance": "desempenho", "Software": "software"}.get(category, category)
-    return {"action": f"Validar o desvio de {area} com a equipe da planta",
-            "risk": "O indicador diverge da referência. O impacto operacional precisa ser confirmado.",
-            "verify": f"Conferir {kpi} nos ativos apontados e registrar a conclusão no próximo Fingerprint."}
+def recommend(kpi, detail, rules):
+    fields = [kpi.get(field) for field in ("name", "group", "section", "category")]
+    fields.extend(detail.get(field) for field in ("finding", "recommendation"))
+    evidence = " ".join(str(value).casefold() for value in fields if value)
+    candidates = [(sum(signal in evidence for signal in rule["signals"]), rule) for rule in rules]
+    score = max((count for count, _ in candidates), default=0)
+    best = [rule for count, rule in candidates if score and count == score]
+    if len(best) == 1:
+        rule = best[0]
+        result = {key: rule[key] for key in ("action", "risk", "verify")}
+        result.update(origin="Prática sugerida para validação",
+                      matched_signals=[signal for signal in rule["signals"] if signal in evidence])
+    else:
+        result = {"origin": "Diagnóstico inicial", "action": "Qualificar o desvio com a equipe da planta",
+                  "risk": "O impacto operacional precisa ser confirmado.",
+                  "verify": f"Conferir {kpi['name']} nos ativos apontados e registrar causa, abrangência e próximo passo."}
+    if detail.get("recommendation"):
+        result["fingerprint_guidance"] = {"text": detail["recommendation"], "source": detail["source"]}
+        if len(best) != 1:
+            result["action"] = "Revisar com a planta a ação indicada no diagnóstico Fingerprint"
+    return result
 
 
 def recommendation_rules():
     return json.loads((SETUP_DIR / "recommendations.json").read_text(encoding="utf-8"))
 
 
-def technical_analysis(client: str, kpis: dict, setup: dict) -> dict:
+def technical_analysis(client: str, kpis: dict, setup: dict, details=()) -> dict:
     rules = recommendation_rules()
+    detailed = {(d["kpi"], d["result"]): d for d in details}
     findings = []
     for category in setup["category_order"]:
         matches = [
@@ -50,7 +64,7 @@ def technical_analysis(client: str, kpis: dict, setup: dict) -> dict:
             "result": item["result"],
             "affected_devices": item["device_results"].get(item["result"], 0),
             "source_row": item["source"]["row"],
-            "recommendation": recommend(item["name"], category, rules),
+            "recommendation": recommend(item, detailed.get((item["name"], item["result"]), {}) if category == "Performance" else {}, rules),
         } for item in matches[:setup["max_findings_per_category"]])
 
     leaders = [next(f for f in findings if f["category"] == category)
@@ -172,7 +186,7 @@ def commercial_strategy(client: str, kpis: dict, details: list[dict], overview: 
             "result": kpi["result"],
             "affected_devices": devices,
             "triage_points": points,
-            "recommendation": recommend(kpi["name"], kpi["category"], rules),
+            "recommendation": recommend(kpi, detail, rules),
             "point_breakdown": {"status": setup["triage_weights"]["status"][kpi["result"]],
                                 "recommendation": setup["triage_weights"]["recommendation_present"], "device_band": band},
             "finding": detail["finding"],

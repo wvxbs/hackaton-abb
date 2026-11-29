@@ -181,7 +181,7 @@ def get_technical_analysis(client: str) -> dict:
     """Scenario 1: compact KPI counts and source rows for technical triage."""
     if client not in catalog():
         return {"error": "Unknown client", "available_clients": sorted(catalog())}
-    return technical_analysis(client, catalog()[client], load_setup("analysis"))
+    return technical_analysis(client, catalog()[client], load_setup("analysis"), detailed_catalog().get(client, []))
 
 
 @mcp.tool()
@@ -354,7 +354,7 @@ def analyze_attached_fingerprint(scenario: str, ctx: Context, client_label: str 
                   "performance_file": attached.get("overview", {}).get("source_file"),
                   "available_deliverables": ["Painel técnico"] + (["Resumo executivo", "Pauta comercial"] if "details" in attached else [])}
     elif scenario == "analysis":
-        result = technical_analysis(client, attached["kpis"], load_setup("analysis"))
+        result = technical_analysis(client, attached["kpis"], load_setup("analysis"), attached.get("details", []))
     elif scenario == "dashboard":
         result = dashboard_data(client, attached["kpis"])
     elif scenario == "dashboard_html":

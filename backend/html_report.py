@@ -65,11 +65,11 @@ def render_report(kind: str, client: str, kpis: dict, details: list[dict], overv
                          f"incluindo {estimate['setup_hours']} h de preparação. Referência de {money(rate)}/h.</p>"
                          f"<small>Simulação de serviços. Peças, licenças, impostos e parada ficam fora do valor. "
                          f"Os demais desvios precisam de avaliação para precificação.</small></section>") if items else "<p>Sem ações com evidência suficiente para estimar um investimento.</p>"
-        analysis = technical_analysis(client, kpis, load_setup("analysis"))
+        analysis = technical_analysis(client, kpis, load_setup("analysis"), details)
         priorities = "".join(
             f"<li><strong>{e(f['recommendation']['action'])}</strong> · {e(f['kpi'])}"
             f"<p>{e(f['recommendation']['risk'])} {f['affected_devices']} equipamento(s) com este resultado.</p>"
-            f"<details><summary>Como verificar e onde conferir</summary><p>{e(f['recommendation']['verify'])}</p>"
+            f"<details><summary>Como verificar e onde conferir</summary><small>{e(f['recommendation']['origin'])}</small><p>{e(f['recommendation']['verify'])}</p>"
             f"<small>{e(kpis['source_file'])} · Table of content · linha {f['source_row']}</small></details></li>"
             for f in analysis["priorities"])
         if priorities:
