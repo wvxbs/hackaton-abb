@@ -100,6 +100,32 @@ def commercial_terms(setup: dict, offer_hours=None, hourly_rate=None, downtime_h
     }
 
 
+def price_tasks(opportunities, policy):
+    setup_hours = Decimal(str(policy["setup_hours"])) if opportunities else Decimal(0)
+    rate = Decimal(str(policy["planning_rate_brl"]))
+    per_device = Decimal(str(policy["hours_per_affected_device"]))
+    validation = Decimal(str(policy["validation_hours"]))
+    by_status = {name: Decimal(str(value)) for name, value in policy["hours_by_status"].items()}
+    if any(not n.is_finite() or n < 0 for n in (setup_hours, rate, per_device, validation, *by_status.values())):
+        raise ValueError("A política de esforço exige valores finitos e não negativos.")
+    total = setup_hours
+    for item in opportunities:
+        base = by_status[item["result"]]
+        devices = item["affected_devices"]
+        family = next((rule for rule in policy["families"]
+                       if any(term in item["kpi"].casefold() for term in rule["match"])), policy["fallback"])
+        factor = Decimal(str(family["factor"]))
+        if not factor.is_finite() or factor <= 0:
+            raise ValueError("O fator de esforço deve ser positivo e finito.")
+        hours = (base + devices * per_device) * factor + validation
+        total += hours
+        item["effort"] = {"base_hours": str(base), "hours_per_device": str(per_device),
+                          "validation_hours": str(validation), "hours": str(hours),
+                          "family": family["label"], "factor": str(factor), "reason": family["reason"]}
+
+    return setup_hours, rate, total
+
+
 def commercial_strategy(client: str, kpis: dict, details: list[dict], overview: dict, setup: dict,
                         offer_hours=None, hourly_rate=None, downtime_hours=None, downtime_cost_per_hour=None) -> dict:
     candidates = [
@@ -132,28 +158,7 @@ def commercial_strategy(client: str, kpis: dict, details: list[dict], overview: 
     opportunities.sort(key=lambda item: (-item["triage_points"], item["sources"]["kpi"]["row"]))
     opportunities = opportunities[:setup["max_opportunities"]]
     policy = load_pricing_reference()
-    setup_hours = Decimal(str(policy["setup_hours"])) if opportunities else Decimal(0)
-    rate = Decimal(str(policy["planning_rate_brl"]))
-    per_device = Decimal(str(policy["hours_per_affected_device"]))
-    validation = Decimal(str(policy["validation_hours"]))
-    by_status = {name: Decimal(str(value)) for name, value in policy["hours_by_status"].items()}
-    if any(not n.is_finite() or n < 0 for n in (setup_hours, rate, per_device, validation, *by_status.values())):
-        raise ValueError("A política de esforço exige valores finitos e não negativos.")
-    total = setup_hours
-    for item in opportunities:
-        base = by_status[item["result"]]
-        devices = item["affected_devices"]
-        family = next((rule for rule in policy["families"]
-                       if any(term in item["kpi"].casefold() for term in rule["match"])), policy["fallback"])
-        factor = Decimal(str(family["factor"]))
-        if not factor.is_finite() or factor <= 0:
-            raise ValueError("O fator de esforço deve ser positivo e finito.")
-        hours = (base + devices * per_device) * factor + validation
-        total += hours
-        item["effort"] = {"base_hours": str(base), "hours_per_device": str(per_device),
-                          "validation_hours": str(validation), "hours": str(hours),
-                          "family": family["label"], "factor": str(factor), "reason": family["reason"]}
-
+    setup_hours, rate, total = price_tasks(opportunities, policy)
     return {
         "scenario": "commercial",
         "client": client,

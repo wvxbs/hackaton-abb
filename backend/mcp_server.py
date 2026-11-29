@@ -2,6 +2,7 @@
 
 import os
 from hmac import compare_digest
+from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
 from zipfile import BadZipFile
@@ -17,7 +18,7 @@ from backend.detailed import read_details, read_overview
 from backend.html_report import load_theme, render_report
 from backend.ingest import read_kpis
 from backend.report import load_policy
-from backend.scenarios import commercial_strategy, dashboard_data, load_pricing_reference, load_setup, technical_analysis
+from backend.scenarios import commercial_strategy, dashboard_data, load_pricing_reference, load_setup, price_tasks, technical_analysis
 from backend.uploads import compare_to_reference, read_attached
 
 
@@ -113,6 +114,39 @@ def get_findings(client: str, category: str = "Performance", result: str = "Erro
         "returned_kpis": matches[offset:offset + limit],
         "truncated": len(matches) > offset + limit,
     }
+
+
+@mcp.tool()
+def estimate_finding_work(client: str, rows: list[int]) -> dict:
+    """Estimate labor for the exact installed XLSX source rows previously shown by get_findings.
+    Pass only client and rows, for example rows=[62,49]. Returns suggested staffing and BRL costs for chat.
+    """
+    if client not in catalog():
+        return {"error": "Cliente desconhecido", "available_clients": sorted(catalog())}
+    data = catalog()[client]
+    indexed = {item["source"]["row"]: item for item in data["kpis"]}
+    rows = list(dict.fromkeys(rows))
+    policy = load_pricing_reference()
+    invalid = [row for row in rows if row not in indexed or indexed[row]["result"] not in policy["hours_by_status"]]
+    if not rows or invalid:
+        return {"error": "Selecione linhas de desvios com regra de preço na planilha do cliente.", "invalid_rows": invalid}
+    tasks = []
+    for row in rows:
+        item = indexed[row]
+        role = policy["suggested_roles"].get(item["category"], "Especialista da planta")
+        tasks.append({"kpi": item["name"], "source": item["source"], "result": item["result"],
+                      "affected_devices": item["device_results"].get(item["result"], 0), "suggested_role": role})
+    preparation, rate, total = price_tasks(tasks, policy)
+    by_role = {}
+    for task in tasks:
+        hours = Decimal(task["effort"]["hours"])
+        role = task["suggested_role"]
+        by_role[role] = by_role.get(role, Decimal(0)) + hours
+        task["cost_brl"] = str((hours * rate).quantize(Decimal("0.01")))
+    return {"client": client, "tasks": tasks, "hours_by_role": {k: str(v) for k, v in by_role.items()},
+            "shared_preparation_hours": str(preparation), "total_person_hours": str(total), "rate_brl": str(rate),
+            "total_cost_brl": str((total * rate).quantize(Decimal("0.01"))), "pricing_version": policy["version"],
+            "assumptions": policy["pricing_note"]}
 
 
 @mcp.tool()

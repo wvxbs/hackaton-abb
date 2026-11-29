@@ -6,6 +6,7 @@
     {"client": "Laplace", "xlsx": "Cliente Laplace - todos os KPIs.xlsx", "docx": "Cliente Laplace_Performance_Detailed_AllResults_English.docx", "observed": "Eventos Windows: 13 dispositivos; autodiagnóstico DC: 2; resolução DNS: 3."},
     {"client": "Resnick", "xlsx": "Cliente Resnick - todos os KPIs.xlsx", "docx": "Cliente Resnick_Performance_Detailed_AllResults_English.docx", "observed": "Eventos RNRP: 13 dispositivos; eventos Windows: 44; disco do sistema: 1."}
   ],
+  "suggested_roles": {"Security": "Especialista em segurança", "Performance": "Especialista em infraestrutura", "Software": "Especialista em software"},
   "setup_hours": 2,
   "hours_by_status": {"Error": 4, "Warning": 2},
   "hours_per_affected_device": 0.5,
