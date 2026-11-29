@@ -45,13 +45,14 @@ def render_report(kind: str, client: str, kpis: dict, details: list[dict], overv
         )
         note = "A ordem é para triagem e requer validação técnica antes de qualquer intervenção."
     else:
-        strategy = commercial_strategy(client, kpis, details, overview, load_setup("commercial"),
+        setup = load_setup("commercial")
+        strategy = commercial_strategy(client, kpis, details, overview, setup,
                                        offer_hours, hourly_rate, downtime_hours, downtime_cost_per_hour)
         cards = "".join(
-            f"<article><h3>{e(item['kpi'])} · {e(STATUS_LABELS.get(item['result'], item['result']))}</h3>"
+            f"<article data-effort-status='{e(item['result'])}' data-devices='{e(item['affected_devices'])}'><h3>{e(item['kpi'])} · {e(STATUS_LABELS.get(item['result'], item['result']))}</h3>"
             f"<p>{e(item['triage_points'])} pontos de triagem · {e(item['affected_devices'])} dispositivos com este status</p>"
-            f"<details><summary>Como chegamos a {e(item['effort']['hours'])} h</summary>"
-            f"<p>{e(item['effort']['base_hours'])} h pelo status + {e(item['affected_devices'])} dispositivos × "
+            f"<details><summary>Como chegamos a <span data-hours>{e(item['effort']['hours'])}</span> h</summary>"
+            f"<p data-formula>{e(item['effort']['base_hours'])} h pelo status + {e(item['affected_devices'])} dispositivos × "
             f"{e(item['effort']['hours_per_device'])} h + {e(item['effort']['validation_hours'])} h de validação.</p>"
             f"<p>Pontos de triagem: status {e(item['point_breakdown']['status'])}, recomendação "
             f"{e(item['point_breakdown']['recommendation'])}, faixa de dispositivos {e(item['point_breakdown']['device_band'])}.</p></details>"
@@ -63,11 +64,26 @@ def render_report(kind: str, client: str, kpis: dict, details: list[dict], overv
         )
         terms = strategy["commercial_terms"]
         estimate = strategy["planning_estimate"]
+        policy = setup["effort_policy"]
+        fields = [
+            ("setup", "Preparação (h)", estimate["setup_hours"]),
+            ("Error", "Base por erro (h)", policy["hours_by_status"]["Error"]),
+            ("Warning", "Base por aviso (h)", policy["hours_by_status"]["Warning"]),
+            ("device", "Por dispositivo (h)", policy["hours_per_affected_device"]),
+            ("validation", "Validação por desvio (h)", policy["validation_hours"]),
+            ("rate", "Tarifa de referência (R$/h)", estimate["planning_rate_brl"]),
+        ]
+        inputs = "".join(
+            f'<label>{e(label)}<br><input name="{key}" type="number" min="0" max="1000000" step="any" required value="{e(value)}"></label>'
+            for key, label, value in fields
+        )
         planning = (
             f"<section class='panel'><h2>Estimativa para planejamento</h2>"
-            f"<p><strong>{e(estimate['total_hours'])} h · R$ {e(estimate['estimated_cost_brl'])}</strong></p>"
-            f"<p>Some {e(estimate['setup_hours'])} h de preparação às horas dos desvios abaixo. "
-            f"O custo usa a tarifa de referência de R$ {e(estimate['planning_rate_brl'])}/h.</p>"
+            f"<p><strong><output id='estimate'>{e(estimate['total_hours'])} h · R$ {e(estimate['estimated_cost_brl'])}</output></strong></p>"
+            f"<details><summary>Ajustar premissas deste cenário</summary><form id='effort-form'>"
+            f"<div class='grid'>{inputs}</div><p><button type='reset'>Restaurar parâmetros de referência</button></p></form></details>"
+            f"<details><summary>Arquivos usados nesta pauta</summary><ul><li>{e(kpis['source_file'])} · aba Table of content</li>"
+            f"<li>{e(overview['source_file'])} · relatório detalhado de Performance</li></ul></details>"
             f"<small>Premissas de demonstração · política {e(estimate['version'])}. {e(estimate['scope'])}</small></section>"
         )
         examples = ", ".join(f"{e(hours)} h" for hours in terms["example_service_packages_hours"])
@@ -80,9 +96,45 @@ def render_report(kind: str, client: str, kpis: dict, details: list[dict], overv
         terms_section = f"<section class='panel'><h2>Conversa comercial</h2><div class='grid'><article><h2>{chosen_hours}</h2><p>Horas escolhidas pelo vendedor</p></article><article><h2>{offer}</h2><p>Valor da oferta</p></article><article><h2>{impact}</h2><p>Cenário de custo de parada</p></article></div><p>Pacotes ilustrativos: {examples}.</p><p>Entradas declaradas: {supplied}</p><small>Valores são cenários aritméticos, não achados do Fingerprint nem economia confirmada.</small></section>"
         note = "Pauta interna ABB. Pontos orientam a triagem comercial e não medem risco, custo ou esforço real."
         terms_section = planning + terms_section
-    return f"""<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{e(title)} — {e(client)}</title>
+    script = ESTIMATE_SCRIPT if kind == "commercial" else ""
+    html = f"""<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{e(title)} — {e(client)}</title>
 <style>:root{{{css}}}*{{box-sizing:border-box}}body{{margin:0;background:var(--background);color:var(--text);font:16px/1.5 system-ui,sans-serif}}header{{background:linear-gradient(135deg,var(--brand),var(--brand) 70%,var(--accent));color:white;padding:2.5rem max(1.25rem,calc((100vw - 960px)/2));box-shadow:inset 0 -2px 0 #fff4,0 12px 24px #0002}}main{{max-width:960px;margin:auto;padding:1.5rem}}h1{{margin:0;font-size:clamp(2rem,5vw,3.25rem);line-height:1.1}}h2{{color:var(--brand)}}.lead{{border-left:5px solid var(--accent);padding:.6rem 1rem;background:var(--surface);border-radius:0 12px 12px 0}}.grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1rem}}article,.panel{{background:var(--surface);padding:1.2rem;border:1px solid #0001;border-radius:18px;margin:1rem 0;box-shadow:0 2px 2px #fff9 inset,0 10px 22px #00000013}}article{{border-top:4px solid var(--accent)}}.grid article h2{{font-size:2rem;margin:.1rem 0;color:var(--brand)}}table{{border-collapse:collapse;width:100%}}th,td{{text-align:left;padding:.6rem;border-bottom:1px solid #0002}}small{{color:var(--text);opacity:.72}}details{{margin-top:.7rem}}summary{{cursor:pointer;font-weight:600;color:var(--brand)}}summary:focus-visible{{outline:3px solid var(--accent);outline-offset:3px}}details small{{display:block;overflow-wrap:anywhere;margin-top:.5rem}}footer{{margin:2rem 0}}@media print{{body{{background:white}}header,article,.panel{{box-shadow:none;break-inside:avoid}}}}</style></head>
 <body><header><h1>{e(title)}</h1><p>{e(client)}</p></header><main><p class="lead">{e(note)}</p><div class="grid"><article><h2>{e(kpis['total_kpis'])}</h2><p>KPIs registrados</p></article><article><h2>{e(overview['reported_nodes']['value'])}</h2><p>Nós reportados</p></article><article><h2>{e(overview['analyzed_nodes']['value'])}</h2><p>Nós analisados</p></article></div><section class="panel"><h2>Resultados por categoria</h2><table><thead><tr><th>Categoria</th><th>Erro</th><th>Atenção</th><th>Conforme</th></tr></thead><tbody>{rows}</tbody></table><small>Fonte: {e(kpis['source_file'])}, aba Table of content. Contagens de KPIs, não de dispositivos.</small></section>{terms_section}<section><h2>{'Ações para triagem' if kind == 'executive' else 'Sinais para qualificação'}</h2>{cards}</section><footer><small>Cobertura: {e(overview['source_file'])}, parágrafos XML {e(overview['reported_nodes']['source_paragraph'])} e {e(overview['analyzed_nodes']['source_paragraph'])}. Gerado a partir de fontes Fingerprint.</small></footer></main></body></html>"""
+
+
+    return html.removesuffix("</body></html>") + script + "</body></html>"
+
+
+ESTIMATE_SCRIPT = """<script>
+const form = document.querySelector('#effort-form');
+const result = document.querySelector('#estimate');
+const hoursFormat = new Intl.NumberFormat('pt-BR', {maximumFractionDigits: 4});
+const currency = new Intl.NumberFormat('pt-BR', {style: 'currency', currency: 'BRL'});
+function recalculate() {
+  if (!form.checkValidity()) {
+    result.textContent = 'Preencha todos os parâmetros com valores válidos.';
+    return;
+  }
+  const value = name => form.elements.namedItem(name).valueAsNumber;
+  const cards = document.querySelectorAll('[data-effort-status]');
+  let total = cards.length ? value('setup') : 0;
+  for (const card of cards) {
+    const base = value(card.dataset.effortStatus);
+    const devices = Number(card.dataset.devices);
+    const perDevice = value('device');
+    const validation = value('validation');
+    const hours = base + devices * perDevice + validation;
+    total += hours;
+    card.querySelector('[data-hours]').textContent = hoursFormat.format(hours);
+    card.querySelector('[data-formula]').textContent =
+      hoursFormat.format(base) + ' h pelo status + ' + devices + ' dispositivos × ' +
+      hoursFormat.format(perDevice) + ' h + ' + hoursFormat.format(validation) + ' h de validação.';
+  }
+  result.textContent = hoursFormat.format(total) + ' h · ' + currency.format(total * value('rate'));
+}
+form.addEventListener('input', recalculate);
+form.addEventListener('reset', () => setTimeout(recalculate, 0));
+</script>"""
 
 
 if __name__ == "__main__":
