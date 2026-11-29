@@ -22,7 +22,12 @@ modelSpecs:
         - "Ferramenta de Análise — Resnick"
         - "One Page Executivo (para o cliente) — Resnick"
         - "Estratégia Comercial (interna ABB) — Resnick"
-        - "Ver clientes, arquivos da base e opções de análise"
+        - "Ferramenta de Análise — Halliday"
+        - "One Page Executivo (para o cliente) — Halliday"
+        - "Estratégia Comercial (interna ABB) — Halliday"
+        - "Ferramenta de Análise — Laplace"
+        - "One Page Executivo (para o cliente) — Laplace"
+        - "Estratégia Comercial (interna ABB) — Laplace"
       mcpServers: [fingerprint]
       artifacts: true
       preset:
