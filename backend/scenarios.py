@@ -126,13 +126,35 @@ def commercial_strategy(client: str, kpis: dict, details: list[dict], overview: 
             "sources": {"kpi": kpi["source"], "detail": detail["source"]},
         })
     opportunities.sort(key=lambda item: (-item["triage_points"], item["sources"]["kpi"]["row"]))
+    opportunities = opportunities[:setup["max_opportunities"]]
+    policy = setup["effort_policy"]
+    setup_hours = Decimal(str(policy["setup_hours"])) if opportunities else Decimal(0)
+    rate = Decimal(str(policy["planning_rate_brl"]))
+    per_device = Decimal(str(policy["hours_per_affected_device"]))
+    validation = Decimal(str(policy["validation_hours"]))
+    by_status = {name: Decimal(str(value)) for name, value in policy["hours_by_status"].items()}
+    if any(not n.is_finite() or n < 0 for n in (setup_hours, rate, per_device, validation, *by_status.values())):
+        raise ValueError("A política de esforço exige valores finitos e não negativos.")
+    total = setup_hours
+    for item in opportunities:
+        base = by_status[item["result"]]
+        devices = item["affected_devices"]
+        hours = base + devices * per_device + validation
+        total += hours
+        item["effort"] = {"base_hours": str(base), "hours_per_device": str(per_device),
+                          "validation_hours": str(validation), "hours": str(hours)}
 
     return {
         "scenario": "commercial",
         "client": client,
         "audience": "ABB internal",
         "reported_nodes": overview,
-        "opportunities_to_qualify": opportunities[:setup["max_opportunities"]],
+        "opportunities_to_qualify": opportunities,
+        "planning_estimate": {
+            "version": policy["version"], "setup_hours": str(setup_hours), "total_hours": str(total),
+            "planning_rate_brl": str(rate), "estimated_cost_brl": str((total * rate).quantize(Decimal("0.01"))),
+            "scope": "Somente desvios selecionados para qualificação. A premissa é trabalho sequencial por desvio; ativos em comum podem exigir revisão do esforço.",
+        },
         "triage_method": "Illustrative, configurable points for commercial review; not a validated risk or cost score.",
         "commercial_terms": commercial_terms(setup, offer_hours, hourly_rate, downtime_hours, downtime_cost_per_hour),
         "next_steps": [

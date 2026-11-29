@@ -8,7 +8,7 @@ from html import escape
 from pathlib import Path
 
 from backend.branding import COLOR, load_branding
-from backend.dashboard import STATUS_LABELS
+from backend.dashboard import STATUS_LABELS, render_dashboard
 from backend.report import load_policy, select_actions
 from backend.scenarios import commercial_strategy, load_setup
 
@@ -50,6 +50,11 @@ def render_report(kind: str, client: str, kpis: dict, details: list[dict], overv
         cards = "".join(
             f"<article><h3>{e(item['kpi'])} · {e(STATUS_LABELS.get(item['result'], item['result']))}</h3>"
             f"<p>{e(item['triage_points'])} pontos de triagem · {e(item['affected_devices'])} dispositivos com este status</p>"
+            f"<details><summary>Como chegamos a {e(item['effort']['hours'])} h</summary>"
+            f"<p>{e(item['effort']['base_hours'])} h pelo status + {e(item['affected_devices'])} dispositivos × "
+            f"{e(item['effort']['hours_per_device'])} h + {e(item['effort']['validation_hours'])} h de validação.</p>"
+            f"<p>Pontos de triagem: status {e(item['point_breakdown']['status'])}, recomendação "
+            f"{e(item['point_breakdown']['recommendation'])}, faixa de dispositivos {e(item['point_breakdown']['device_band'])}.</p></details>"
             f"<p>{e(item['finding'])}</p>"
             f"<p><strong>Recomendação Fingerprint:</strong> {e(item['fingerprint_recommendation'])}</p>"
             f"<details><summary>Ver fontes</summary><small>Fontes: {e(item['sources']['kpi']['file'])}, linha {e(item['sources']['kpi']['row'])}; "
@@ -57,6 +62,14 @@ def render_report(kind: str, client: str, kpis: dict, details: list[dict], overv
             for item in strategy["opportunities_to_qualify"]
         )
         terms = strategy["commercial_terms"]
+        estimate = strategy["planning_estimate"]
+        planning = (
+            f"<section class='panel'><h2>Estimativa para planejamento</h2>"
+            f"<p><strong>{e(estimate['total_hours'])} h · R$ {e(estimate['estimated_cost_brl'])}</strong></p>"
+            f"<p>Some {e(estimate['setup_hours'])} h de preparação às horas dos desvios abaixo. "
+            f"O custo usa a tarifa de referência de R$ {e(estimate['planning_rate_brl'])}/h.</p>"
+            f"<small>Premissas de demonstração · política {e(estimate['version'])}. {e(estimate['scope'])}</small></section>"
+        )
         examples = ", ".join(f"{e(hours)} h" for hours in terms["example_service_packages_hours"])
         labels = {"offer_hours": "Horas da oferta", "hourly_rate": "Tarifa por hora (R$)",
                   "downtime_hours": "Horas de parada hipotética", "downtime_cost_per_hour": "Custo de parada por hora (R$)"}
@@ -66,6 +79,7 @@ def render_report(kind: str, client: str, kpis: dict, details: list[dict], overv
         chosen_hours = e(terms["seller_supplied_inputs"].get("offer_hours", "A definir"))
         terms_section = f"<section class='panel'><h2>Conversa comercial</h2><div class='grid'><article><h2>{chosen_hours}</h2><p>Horas escolhidas pelo vendedor</p></article><article><h2>{offer}</h2><p>Valor da oferta</p></article><article><h2>{impact}</h2><p>Cenário de custo de parada</p></article></div><p>Pacotes ilustrativos: {examples}.</p><p>Entradas declaradas: {supplied}</p><small>Valores são cenários aritméticos, não achados do Fingerprint nem economia confirmada.</small></section>"
         note = "Pauta interna ABB. Pontos orientam a triagem comercial e não medem risco, custo ou esforço real."
+        terms_section = planning + terms_section
     return f"""<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{e(title)} — {e(client)}</title>
 <style>:root{{{css}}}*{{box-sizing:border-box}}body{{margin:0;background:var(--background);color:var(--text);font:16px/1.5 system-ui,sans-serif}}header{{background:linear-gradient(135deg,var(--brand),var(--brand) 70%,var(--accent));color:white;padding:2.5rem max(1.25rem,calc((100vw - 960px)/2));box-shadow:inset 0 -2px 0 #fff4,0 12px 24px #0002}}main{{max-width:960px;margin:auto;padding:1.5rem}}h1{{margin:0;font-size:clamp(2rem,5vw,3.25rem);line-height:1.1}}h2{{color:var(--brand)}}.lead{{border-left:5px solid var(--accent);padding:.6rem 1rem;background:var(--surface);border-radius:0 12px 12px 0}}.grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1rem}}article,.panel{{background:var(--surface);padding:1.2rem;border:1px solid #0001;border-radius:18px;margin:1rem 0;box-shadow:0 2px 2px #fff9 inset,0 10px 22px #00000013}}article{{border-top:4px solid var(--accent)}}.grid article h2{{font-size:2rem;margin:.1rem 0;color:var(--brand)}}table{{border-collapse:collapse;width:100%}}th,td{{text-align:left;padding:.6rem;border-bottom:1px solid #0002}}small{{color:var(--text);opacity:.72}}details{{margin-top:.7rem}}summary{{cursor:pointer;font-weight:600;color:var(--brand)}}summary:focus-visible{{outline:3px solid var(--accent);outline-offset:3px}}details small{{display:block;overflow-wrap:anywhere;margin-top:.5rem}}footer{{margin:2rem 0}}@media print{{body{{background:white}}header,article,.panel{{box-shadow:none;break-inside:avoid}}}}</style></head>
 <body><header><h1>{e(title)}</h1><p>{e(client)}</p></header><main><p class="lead">{e(note)}</p><div class="grid"><article><h2>{e(kpis['total_kpis'])}</h2><p>KPIs registrados</p></article><article><h2>{e(overview['reported_nodes']['value'])}</h2><p>Nós reportados</p></article><article><h2>{e(overview['analyzed_nodes']['value'])}</h2><p>Nós analisados</p></article></div><section class="panel"><h2>Resultados por categoria</h2><table><thead><tr><th>Categoria</th><th>Erro</th><th>Atenção</th><th>Conforme</th></tr></thead><tbody>{rows}</tbody></table><small>Fonte: {e(kpis['source_file'])}, aba Table of content. Contagens de KPIs, não de dispositivos.</small></section>{terms_section}<section><h2>{'Ações para triagem' if kind == 'executive' else 'Sinais para qualificação'}</h2>{cards}</section><footer><small>Cobertura: {e(overview['source_file'])}, parágrafos XML {e(overview['reported_nodes']['source_paragraph'])} e {e(overview['analyzed_nodes']['source_paragraph'])}. Gerado a partir de fontes Fingerprint.</small></footer></main></body></html>"""
@@ -73,14 +87,18 @@ def render_report(kind: str, client: str, kpis: dict, details: list[dict], overv
 
 if __name__ == "__main__":
     if len(sys.argv) != 3:
-        raise SystemExit("Usage: python -m backend.html_report <executive|commercial> <client>")
+        raise SystemExit("Usage: python -m backend.html_report <dashboard|executive|commercial> <client>")
     from backend.mcp_server import DATA_DIR, catalog, detailed_catalog, overview_catalog
 
     kind, client = sys.argv[1:]
-    if client not in catalog() or client not in detailed_catalog():
+    if client not in catalog() or (kind != "dashboard" and client not in detailed_catalog()):
         raise SystemExit("Unknown client or missing detailed report")
     output_dir = Path(os.environ.get("REPORT_DIR", "/data/reports"))
     output_dir.mkdir(parents=True, exist_ok=True)
     path = output_dir / f"{re.sub(r'[^a-z0-9_-]', '-', client.lower())}-{kind}.html"
-    path.write_text(render_report(kind, client, catalog()[client], detailed_catalog()[client], overview_catalog()[client], load_theme(client)), encoding="utf-8")
+    if kind == "dashboard":
+        html = render_dashboard(client, catalog()[client], load_theme(client), "Performance")
+    else:
+        html = render_report(kind, client, catalog()[client], detailed_catalog()[client], overview_catalog()[client], load_theme(client))
+    path.write_text(html, encoding="utf-8")
     print(path)

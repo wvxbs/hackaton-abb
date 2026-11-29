@@ -50,6 +50,17 @@ O esperado é ver `chat`, `fingerprint` e `mongodb` ativos, os testes com `OK` e
 
 ## Três cenários do hackathon
 
+Os cartões da tela inicial abrem os três fluxos para Resnick e também permitem escolher outro cliente ou analisar um anexo. Para preparar as entregas sem prompts nem uso da cota Gemini, rode no servidor:
+
+```sh
+for kind in dashboard executive commercial; do
+  docker compose exec -T fingerprint poetry run python -m backend.html_report "$kind" Resnick
+done
+docker compose exec -T fingerprint poetry run python -m backend.onepage Resnick
+```
+
+Os arquivos aparecem em `APP_DATA_DIR/reports`. A pauta comercial demonstra o custo dos desvios priorizados. A preparação entra uma vez; cada desvio soma uma base por status, uma parcela por dispositivo e tempo de validação. O custo usa uma tarifa de referência. As premissas e os pesos ficam em `config/scenarios/commercial.json`; a oferta do vendedor continua separada. Altere a versão da política junto com os parâmetros para identificar qual regra gerou o relatório.
+
 | Entrega | Base instalada | Arquivos anexados | Configuração | Instruções do agente |
 | --- | --- | --- | --- | --- |
 | Ferramenta de análise técnica | `get_technical_analysis` | `analyze_attached_fingerprint(scenario="analysis")` | [`analysis.json`](config/scenarios/analysis.json) | [`analysis.md`](prompts/analysis.md) |
