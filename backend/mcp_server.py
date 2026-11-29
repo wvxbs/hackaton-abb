@@ -75,7 +75,7 @@ def get_guided_actions(client: str = "") -> dict:
                 {"label": "Explorar desvios", "example": f"Quais são os principais desvios de {target}?", "tool": "get_technical_analysis"},
                 {"label": "Ver uma tecnologia", "example": f"Mostre a situação de Performance em {target} como dashboard.", "tool": "get_dashboard_html"},
                 {"label": "Gerar diagnóstico", "example": f"Prepare um diagnóstico executivo em português para {target}.", "tool": "get_html_report"},
-                {"label": "Preparar conversa comercial", "example": f"Quais desvios merecem conversa comercial em {target}?", "tool": "get_commercial_strategy"},
+                {"label": "Abrir pauta comercial interativa", "example": f"Pauta comercial interna de {target}", "tool": "get_html_report"},
                 {"label": "Analisar anexo", "example": "Anexei um Fingerprint XLSX; analise os desvios e explique os próximos passos.", "tool": "analyze_attached_fingerprint"},
             ]}
 
