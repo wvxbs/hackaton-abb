@@ -100,7 +100,8 @@ def commercial_terms(setup: dict, offer_hours=None, hourly_rate=None, downtime_h
     }
 
 
-def price_tasks(opportunities, policy):
+def price_tasks(opportunities, policy, charges=()):
+    weights = {c["kpi"]: c["effort_factor"] for c in charges if c["effort_factor"]}
     setup_hours = Decimal(str(policy["setup_hours"])) if opportunities else Decimal(0)
     rate = Decimal(str(policy["planning_rate_brl"]))
     per_device = Decimal(str(policy["hours_per_affected_device"]))
@@ -114,7 +115,7 @@ def price_tasks(opportunities, policy):
         devices = item["affected_devices"]
         family = next((rule for rule in policy["families"]
                        if any(term in item["kpi"].casefold() for term in rule["match"])), policy["fallback"])
-        factor = Decimal(str(family["factor"]))
+        factor = Decimal(str(weights.get(item["kpi"], family["factor"])))
         if not factor.is_finite() or factor <= 0:
             raise ValueError("O fator de esforço deve ser positivo e finito.")
         hours = (base + devices * per_device) * factor + validation
@@ -127,7 +128,7 @@ def price_tasks(opportunities, policy):
 
 
 def commercial_strategy(client: str, kpis: dict, details: list[dict], overview: dict, setup: dict,
-                        offer_hours=None, hourly_rate=None, downtime_hours=None, downtime_cost_per_hour=None) -> dict:
+                        offer_hours=None, hourly_rate=None, downtime_hours=None, downtime_cost_per_hour=None, charges=(), policy=None) -> dict:
     candidates = [
         item for item in kpis["kpis"]
         if item["category"] == "Performance" and item["result"] in setup["triage_weights"]["status"]
@@ -157,8 +158,8 @@ def commercial_strategy(client: str, kpis: dict, details: list[dict], overview: 
         })
     opportunities.sort(key=lambda item: (-item["triage_points"], item["sources"]["kpi"]["row"]))
     opportunities = opportunities[:setup["max_opportunities"]]
-    policy = load_pricing_reference()
-    setup_hours, rate, total = price_tasks(opportunities, policy)
+    policy = policy or load_pricing_reference()
+    setup_hours, rate, total = price_tasks(opportunities, policy, charges)
     return {
         "scenario": "commercial",
         "client": client,

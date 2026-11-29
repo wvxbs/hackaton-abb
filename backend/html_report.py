@@ -10,6 +10,7 @@ from pathlib import Path
 
 from backend.branding import COLOR, load_branding
 from backend.dashboard import STATUS_LABELS, render_dashboard
+from backend.proposal_rules import charge_panel
 from backend.scenarios import commercial_strategy, load_pricing_reference, load_setup
 
 
@@ -24,7 +25,7 @@ def load_theme(client: str = "") -> dict:
 
 
 def render_report(kind: str, client: str, kpis: dict, details: list[dict], overview: dict, theme: dict,
-                  offer_hours=None, hourly_rate=None, downtime_hours=None, downtime_cost_per_hour=None) -> str:
+                  offer_hours=None, hourly_rate=None, downtime_hours=None, downtime_cost_per_hour=None, charges=(), planning=None) -> str:
     if kind not in {"executive", "commercial"}:
         raise ValueError("Unknown HTML report kind")
     e = lambda value: escape(str(value), quote=True)
@@ -34,8 +35,11 @@ def render_report(kind: str, client: str, kpis: dict, details: list[dict], overv
         f"<tr><th>{e(category)}</th><td>{e(counts.get('Error', 0))}</td><td>{e(counts.get('Warning', 0))}</td><td>{e(counts.get('Passed', 0))}</td></tr>"
         for category, counts in kpis["by_category"].items()
     )
+    policy = load_pricing_reference()
+    if planning:
+        planning.apply(policy)
     if kind == "executive":
-        strategy = commercial_strategy(client, kpis, details, overview, load_setup("commercial"))
+        strategy = commercial_strategy(client, kpis, details, overview, load_setup("commercial"), charges=charges, policy=policy)
         estimate = strategy["planning_estimate"]
         rate = Decimal(estimate["planning_rate_brl"])
         items = strategy["opportunities_to_qualify"]
@@ -73,7 +77,7 @@ def render_report(kind: str, client: str, kpis: dict, details: list[dict], overv
     else:
         setup = load_setup("commercial")
         strategy = commercial_strategy(client, kpis, details, overview, setup,
-                                       offer_hours, hourly_rate, downtime_hours, downtime_cost_per_hour)
+                                       offer_hours, hourly_rate, downtime_hours, downtime_cost_per_hour, charges=charges, policy=policy)
         cards = "".join(
             f"<article data-effort-status='{e(item['result'])}' data-devices='{e(item['affected_devices'])}' data-factor='{e(item['effort']['factor'])}'><h3>{e(item['kpi'])} · {e(STATUS_LABELS.get(item['result'], item['result']))}</h3>"
             f"<p>{e(item['affected_devices'])} {'dispositivo afetado' if item['affected_devices'] == 1 else 'dispositivos afetados'} · "
@@ -97,7 +101,6 @@ def render_report(kind: str, client: str, kpis: dict, details: list[dict], overv
         )
         terms = strategy["commercial_terms"]
         estimate = strategy["planning_estimate"]
-        policy = load_pricing_reference()
         fields = [
             ("setup", "Preparação (h)", estimate["setup_hours"]),
             ("Error", "Base por erro (h)", policy["hours_by_status"]["Error"]),
@@ -114,7 +117,7 @@ def render_report(kind: str, client: str, kpis: dict, details: list[dict], overv
             f"<section class='panel'><h2>Esforço para atender todos os desvios selecionados</h2>"
             f"<p><strong><output id='estimate'>{e(estimate['total_hours'])} h · R$ {e(estimate['estimated_cost_brl'])}</output></strong></p>"
             f"<details><summary>Ajustar premissas deste cenário</summary><form id='effort-form'>"
-            f"<div class='grid'>{inputs}</div><p><button type='reset'>Restaurar parâmetros de referência</button></p></form></details>"
+            f"<div class='grid'>{inputs}</div><p><button type='reset'>Restaurar parâmetros de referência</button></p></form><details><summary>Levar estes ajustes para o chat</summary><p>Copie as premissas para a mensagem da proposta.</p><textarea id='handoff' readonly rows='5' style='width:100%'></textarea></details></details>"
             f"<details><summary>Arquivos usados nesta pauta</summary><ul><li>{e(kpis['source_file'])} · aba Table of content</li>"
             f"<li>{e(overview['source_file'])} · relatório detalhado de Performance</li></ul>"
             f"<small>Premissas de demonstração · política {e(estimate['version'])}. {e(estimate['scope'])}</small>"
@@ -146,6 +149,14 @@ def render_report(kind: str, client: str, kpis: dict, details: list[dict], overv
         )
         note = "Simulação interna ABB. Confirme o escopo e a tarifa com o cliente antes de apresentar a proposta."
         terms_section = terms_section + planning
+    if charges:
+        extra = sum(Decimal(c["amount_brl"]) for c in charges)
+        labor = Decimal(estimate["estimated_cost_brl"])
+        initial = format(labor + extra, ",.2f").translate(str.maketrans(",.", ".,"))
+        terms_section = (f"<section class='panel' data-extra='{extra}'><h2>Proposta com custos adicionais</h2>"
+                         f"<strong>R$ <output id='combined'>{initial}</output></strong>"
+                         "<p>Serviço mais os custos declarados para todos os equipamentos listados.</p></section>"
+                         + charge_panel(charges) + terms_section)
     script = ESTIMATE_SCRIPT if kind == "commercial" else ""
     html = f"""<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{e(title)} — {e(client)}</title>
 <style>:root{{{css}}}*{{box-sizing:border-box}}body{{margin:0;background:var(--background);color:var(--text);font:16px/1.5 system-ui,sans-serif}}header{{background:linear-gradient(135deg,var(--brand),var(--brand) 70%,var(--accent));color:white;padding:2.5rem max(1.25rem,calc((100vw - 960px)/2));box-shadow:inset 0 -2px 0 #fff4,0 12px 24px #0002}}main{{max-width:960px;margin:auto;padding:1.5rem}}h1{{margin:0;font-size:clamp(2rem,5vw,3.25rem);line-height:1.1}}h2{{color:var(--brand)}}.lead{{border-left:5px solid var(--accent);padding:.6rem 1rem;background:var(--surface);border-radius:0 12px 12px 0}}.grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1rem}}article,.panel{{background:var(--surface);padding:1.2rem;border:1px solid #0001;border-radius:18px;margin:1rem 0;box-shadow:0 2px 2px #fff9 inset,0 10px 22px #00000013}}article{{border-top:4px solid var(--accent)}}.grid article h2{{font-size:2rem;margin:.1rem 0;color:var(--brand)}}table{{border-collapse:collapse;width:100%}}th,td{{text-align:left;padding:.6rem;border-bottom:1px solid #0002}}small{{color:var(--text);opacity:.72}}details{{margin-top:.7rem}}summary{{cursor:pointer;font-weight:600;color:var(--brand)}}summary:focus-visible{{outline:3px solid var(--accent);outline-offset:3px}}details small{{display:block;overflow-wrap:anywhere;margin-top:.5rem}}footer{{margin:2rem 0}}@media print{{body{{background:white}}header,article,.panel{{box-shadow:none;break-inside:avoid}}}}</style></head>
@@ -183,6 +194,7 @@ function recalculate() {
   const scope = document.querySelector('#package-scope');
   if (!form.checkValidity()) {
     result.textContent = 'Preencha todos os parâmetros com valores válidos.';
+    if (document.querySelector('#combined')) document.querySelector('#combined').textContent = '—';
     scope.textContent = '';
     for (const card of cards) card.querySelector('[data-package-state]').textContent = '';
     for (const id of ['chosen-hours', 'offer-value', 'impact']) document.getElementById(id).textContent = '—';
@@ -222,6 +234,11 @@ function recalculate() {
   document.querySelector('#chosen-hours').textContent = Number.isFinite(packageHours) ? hoursFormat.format(packageHours) + ' h' : 'A definir';
   document.querySelector('#offer-value').textContent = formatProduct(packageHours, value('hourly_rate'));
   document.querySelector('#impact').textContent = formatProduct(value('downtime_hours'), value('downtime_cost_per_hour'));
+  const extraPanel = document.querySelector('[data-extra]');
+  if (extraPanel) document.querySelector('#combined').textContent = Number.isFinite(packageHours * value('hourly_rate'))
+    ? hoursFormat.format(packageHours * value('hourly_rate') + Number(extraPanel.dataset.extra)) : '—';
+  const handoff = Array.from(form.elements).filter(el => el.name && el.value !== '').map(el => (el.labels[0]?.textContent.trim() || el.name) + ' = ' + el.value);
+  document.querySelector('#handoff').value = 'Somente para esta proposta de ' + document.querySelector('header p').textContent + ': ' + handoff.join(', ');
   scope.textContent = !Number.isFinite(packageHours) ? 'Escolha um pacote para ver o escopo.'
     : packageHours < setupHours ? 'O pacote não cobre a preparação.'
     : included + ' de ' + cards.length + ' tarefas cabem no pacote após reservar ' +

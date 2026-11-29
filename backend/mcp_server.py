@@ -17,6 +17,7 @@ from backend.dashboard import render_dashboard, visual_objects
 from backend.detailed import read_details, read_overview
 from backend.html_report import load_theme, render_report
 from backend.ingest import read_kpis
+from backend.proposal_rules import DeviceCharge, PlanningInputs, proposal_charges
 from backend.report import load_policy
 from backend.scenarios import commercial_strategy, dashboard_data, load_pricing_reference, load_setup, price_tasks, technical_analysis
 from backend.uploads import compare_to_reference, read_attached
@@ -117,7 +118,7 @@ def get_findings(client: str, category: str = "Performance", result: str = "Erro
 
 
 @mcp.tool()
-def estimate_finding_work(client: str, rows: list[int]) -> dict:
+def estimate_finding_work(client: str, rows: list[int], ctx: Context = None, temporary_charges: list[DeviceCharge] | None = None, planning: PlanningInputs | None = None) -> dict:
     """Estimate labor for the exact installed XLSX source rows previously shown by get_findings.
     Pass only client and rows, for example rows=[62,49]. Returns suggested staffing and BRL costs for chat.
     """
@@ -127,6 +128,8 @@ def estimate_finding_work(client: str, rows: list[int]) -> dict:
     indexed = {item["source"]["row"]: item for item in data["kpis"]}
     rows = list(dict.fromkeys(rows))
     policy = load_pricing_reference()
+    if planning:
+        planning.apply(policy)
     invalid = [row for row in rows if row not in indexed or indexed[row]["result"] not in policy["hours_by_status"]]
     if not rows or invalid:
         return {"error": "Selecione linhas de desvios com regra de preço na planilha do cliente.", "invalid_rows": invalid}
@@ -136,7 +139,10 @@ def estimate_finding_work(client: str, rows: list[int]) -> dict:
         role = policy["suggested_roles"].get(item["category"], "Especialista da planta")
         tasks.append({"kpi": item["name"], "source": item["source"], "result": item["result"],
                       "affected_devices": item["device_results"].get(item["result"], 0), "suggested_role": role})
-    preparation, rate, total = price_tasks(tasks, policy)
+    selected = {task["kpi"] for task in tasks}
+    charges = [c for c in proposal_charges(data, saved_charges(client, ctx), temporary_charges or []) if c["kpi"] in selected]
+    preparation, rate, total = price_tasks(tasks, policy, charges)
+    extra = sum(Decimal(c["amount_brl"]) for c in charges)
     by_role = {}
     for task in tasks:
         hours = Decimal(task["effort"]["hours"])
@@ -145,7 +151,7 @@ def estimate_finding_work(client: str, rows: list[int]) -> dict:
         task["cost_brl"] = str((hours * rate).quantize(Decimal("0.01")))
     return {"client": client, "tasks": tasks, "hours_by_role": {k: str(v) for k, v in by_role.items()},
             "shared_preparation_hours": str(preparation), "total_person_hours": str(total), "rate_brl": str(rate),
-            "total_cost_brl": str((total * rate).quantize(Decimal("0.01"))), "pricing_version": policy["version"],
+            "device_charges": charges, "total_cost_brl": str((total * rate + extra).quantize(Decimal("0.01"))), "pricing_version": policy["version"],
             "assumptions": policy["pricing_note"]}
 
 
@@ -246,10 +252,56 @@ def get_dashboard_html(client: str, technology: str = "") -> dict:
         return {"error": str(error)}
 
 
+def rule_owner(ctx):
+    request = ctx.request_context.request if ctx else None
+    token = os.environ.get("FINGERPRINT_BRIDGE_TOKEN")
+    if not request or not token or not compare_digest(request.headers.get("x-fingerprint-bridge-token", ""), token):
+        raise ValueError("Acesso às regras requer uma sessão autenticada do chat.")
+    owner = request.headers.get("x-librechat-user-id")
+    if not owner:
+        raise ValueError("Usuário da sessão ausente.")
+    return owner
+
+
+def rule_collection():
+    return MongoClient(os.environ["MONGO_URI"], serverSelectionTimeoutMS=3000)
+
+
+def saved_charges(client, ctx):
+    if not ctx or not ctx.request_context.request:
+        return []
+    owner = rule_owner(ctx)
+    with rule_collection() as mongo:
+        return list(mongo.get_default_database().fingerprint_rules.find(
+            {"_id.owner": owner, "_id.client": client}, {"_id": 0, "kpi": 1, "brl_per_device": 1, "effort_factor": 1}))
+
+
+@mcp.tool()
+def manage_device_charge(client: str, action: str, ctx: Context, kpi: str = "", brl_per_device: str = "0", effort_factor: str = "") -> dict:
+    """List, save or remove a personal client rule. Save/remove ONLY on explicit durable user request."""
+    if client not in catalog():
+        return {"error": "Cliente desconhecido"}
+    if action == "list":
+        return {"rules": saved_charges(client, ctx)}
+    owner = rule_owner(ctx)
+    key = {"owner": owner, "client": client, "kpi": kpi}
+    with rule_collection() as mongo:
+        collection = mongo.get_default_database().fingerprint_rules
+        if action == "remove":
+            return {"removed": collection.delete_one({"_id": key}).deleted_count}
+        if action != "save":
+            raise ValueError("Escolha list, save ou remove.")
+        rule = DeviceCharge(kpi=kpi, brl_per_device=brl_per_device, effort_factor=effort_factor or None)
+        proposal_charges(catalog()[client], [], [rule])
+        collection.replace_one({"_id": key}, {"_id": key, "kpi": kpi, "brl_per_device": str(rule.brl_per_device), "effort_factor": effort_factor or None}, upsert=True)
+    return {"saved": kpi, "client": client}
+
+
 @mcp.tool()
 def get_html_report(client: str, kind: str = "executive", offer_hours: float | None = None,
                     hourly_rate: float | None = None, downtime_hours: float | None = None,
-                    downtime_cost_per_hour: float | None = None) -> dict:
+                    downtime_cost_per_hour: float | None = None, ctx: Context = None,
+                    temporary_charges: list[DeviceCharge] | None = None, planning: PlanningInputs | None = None) -> dict:
     """Return an executive or internal commercial HTML report for a LibreChat Artifact."""
     if client not in catalog() or client not in detailed_catalog() or client not in overview_catalog():
         return {"error": "Unknown client or missing detailed report", "available_clients": sorted(catalog())}
@@ -258,11 +310,12 @@ def get_html_report(client: str, kind: str = "executive", offer_hours: float | N
     if kind not in {"executive", "commercial"}:
         return {"error": "Unknown HTML report kind"}
     try:
+        charges = proposal_charges(catalog()[client], saved_charges(client, ctx), temporary_charges or [])
         html = render_report(kind, client, catalog()[client], detailed_catalog()[client], overview_catalog()[client], load_theme(client),
-                             offer_hours, hourly_rate, downtime_hours, downtime_cost_per_hour)
+                             offer_hours, hourly_rate, downtime_hours, downtime_cost_per_hour, charges=charges, planning=planning)
     except ValueError as error:
         return {"error": str(error)}
-    return {"client": client, "kind": kind, "html": html}
+    return {"client": client, "kind": kind, "html": html, "device_charges": charges}
 
 
 @mcp.tool()
