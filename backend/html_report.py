@@ -57,7 +57,13 @@ def render_report(kind: str, client: str, kpis: dict, details: list[dict], overv
             f"<p>Pontos de triagem: status {e(item['point_breakdown']['status'])}, recomendação "
             f"{e(item['point_breakdown']['recommendation'])}, faixa de dispositivos {e(item['point_breakdown']['device_band'])}.</p></details>"
             f"<p>{e(item['finding'])}</p>"
+            f"<p data-package-state></p>"
             f"<p><strong>Recomendação Fingerprint:</strong> {e(item['fingerprint_recommendation'])}</p>"
+            f"<details><summary>Ver percurso do desvio ao serviço</summary><ol>"
+            f"<li>Validar a evidência de {e(item['kpi'])} nos ativos afetados.</li>"
+            f"<li>Qualificar com o cliente um serviço para executar a recomendação acima.</li>"
+            f"<li>Executar e validar a tarefa prevista em <span data-hours>{e(item['effort']['hours'])}</span> h.</li>"
+            f"</ol></details>"
             f"<details><summary>Ver fontes</summary><small>Fontes: {e(item['sources']['kpi']['file'])}, linha {e(item['sources']['kpi']['row'])}; "
             f"{e(item['sources']['detail']['file'])}, parágrafo {e(item['sources']['detail']['paragraph'])}</small></details></article>"
             for item in strategy["opportunities_to_qualify"]
@@ -86,14 +92,29 @@ def render_report(kind: str, client: str, kpis: dict, details: list[dict], overv
             f"<li>{e(overview['source_file'])} · relatório detalhado de Performance</li></ul></details>"
             f"<small>Premissas de demonstração · política {e(estimate['version'])}. {e(estimate['scope'])}</small></section>"
         )
-        examples = ", ".join(f"{e(hours)} h" for hours in terms["example_service_packages_hours"])
         labels = {"offer_hours": "Horas da oferta", "hourly_rate": "Tarifa por hora (R$)",
                   "downtime_hours": "Horas de parada hipotética", "downtime_cost_per_hour": "Custo de parada por hora (R$)"}
-        supplied = ", ".join(f"{labels[name]}: {e(value)}" for name, value in terms["seller_supplied_inputs"].items()) or "Nenhuma entrada comercial informada"
         offer = f"R$ {e(terms['offer_value_brl'])}" if terms["offer_value_brl"] is not None else "Pendente de horas e valor/hora"
         impact = f"R$ {e(terms['hypothetical_downtime_cost_brl'])}" if terms["hypothetical_downtime_cost_brl"] is not None else "Pendente de horas e custo/hora de parada"
         chosen_hours = e(terms["seller_supplied_inputs"].get("offer_hours", "A definir"))
-        terms_section = f"<section class='panel'><h2>Conversa comercial</h2><div class='grid'><article><h2>{chosen_hours}</h2><p>Horas escolhidas pelo vendedor</p></article><article><h2>{offer}</h2><p>Valor da oferta</p></article><article><h2>{impact}</h2><p>Cenário de custo de parada</p></article></div><p>Pacotes ilustrativos: {examples}.</p><p>Entradas declaradas: {supplied}</p><small>Valores são cenários aritméticos, não achados do Fingerprint nem economia confirmada.</small></section>"
+        offer_inputs = "".join(
+            f'<label>{e(label)}<br><input form="effort-form" name="{name}" type="number" min="0" max="1000000" step="any" value="{e(terms["seller_supplied_inputs"].get(name, ""))}"></label>'
+            for name, label in labels.items()
+        )
+        packages = "".join(
+            f'<button type="button" data-package="{e(hours)}">{e(hours)} h</button> '
+            for hours in terms["example_service_packages_hours"]
+        )
+        terms_section = (
+            f"<section class='panel'><h2>Oferta e impacto</h2><p>{packages}</p><div class='grid'>{offer_inputs}</div>"
+            f"<p>Horas escolhidas pelo vendedor: <output id='chosen-hours'>{chosen_hours}</output></p>"
+            f"<p>Valor da oferta: <output id='offer-value'>{offer}</output></p>"
+            f"<p>Cenário de custo de parada: <output id='impact'>{impact}</output></p>"
+            f"<p id='package-scope' role='status'></p>"
+            f"<small>O pacote reserva a preparação e inclui tarefas inteiras em ordem de prioridade. "
+            f"Um desvio que não couber fica pendente e o próximo elegível é avaliado. "
+            f"O custo de parada é hipotético e depende das entradas declaradas.</small></section>"
+        )
         note = "Pauta interna ABB. Pontos orientam a triagem comercial e não medem risco, custo ou esforço real."
         terms_section = planning + terms_section
     script = ESTIMATE_SCRIPT if kind == "commercial" else ""
@@ -111,13 +132,21 @@ const result = document.querySelector('#estimate');
 const hoursFormat = new Intl.NumberFormat('pt-BR', {maximumFractionDigits: 4});
 const currency = new Intl.NumberFormat('pt-BR', {style: 'currency', currency: 'BRL'});
 function recalculate() {
+  const cards = document.querySelectorAll('[data-effort-status]');
+  const scope = document.querySelector('#package-scope');
   if (!form.checkValidity()) {
     result.textContent = 'Preencha todos os parâmetros com valores válidos.';
+    scope.textContent = '';
+    for (const card of cards) card.querySelector('[data-package-state]').textContent = '';
+    for (const id of ['chosen-hours', 'offer-value', 'impact']) document.getElementById(id).textContent = '—';
     return;
   }
   const value = name => form.elements.namedItem(name).valueAsNumber;
-  const cards = document.querySelectorAll('[data-effort-status]');
   let total = cards.length ? value('setup') : 0;
+  const packageHours = value('offer_hours');
+  const setupHours = total;
+  let remaining = packageHours - setupHours;
+  let included = 0;
   for (const card of cards) {
     const base = value(card.dataset.effortStatus);
     const devices = Number(card.dataset.devices);
@@ -125,15 +154,41 @@ function recalculate() {
     const validation = value('validation');
     const hours = base + devices * perDevice + validation;
     total += hours;
-    card.querySelector('[data-hours]').textContent = hoursFormat.format(hours);
+    const fits = Number.isFinite(remaining) && hours <= remaining + 1e-9 && remaining >= 0;
+    if (fits) {
+      included++;
+      remaining -= hours;
+    }
+    card.querySelector('[data-package-state]').textContent = Number.isFinite(packageHours)
+      ? (fits ? 'Incluído no pacote' : 'Pendente para outra etapa')
+      : '';
+    for (const display of card.querySelectorAll('[data-hours]')) display.textContent = hoursFormat.format(hours);
     card.querySelector('[data-formula]').textContent =
       hoursFormat.format(base) + ' h pelo status + ' + devices + ' dispositivos × ' +
       hoursFormat.format(perDevice) + ' h + ' + hoursFormat.format(validation) + ' h de validação.';
   }
   result.textContent = hoursFormat.format(total) + ' h · ' + currency.format(total * value('rate'));
+  const formatProduct = (left, right) => Number.isFinite(left) && Number.isFinite(right)
+    ? currency.format(left * right) : 'Preencha as duas premissas';
+  document.querySelector('#chosen-hours').textContent = Number.isFinite(packageHours) ? hoursFormat.format(packageHours) + ' h' : 'A definir';
+  document.querySelector('#offer-value').textContent = formatProduct(packageHours, value('hourly_rate'));
+  document.querySelector('#impact').textContent = formatProduct(value('downtime_hours'), value('downtime_cost_per_hour'));
+  scope.textContent = !Number.isFinite(packageHours) ? 'Escolha um pacote para ver o escopo.'
+    : packageHours < setupHours ? 'O pacote não cobre a preparação.'
+    : included + ' de ' + cards.length + ' tarefas cabem no pacote após reservar ' +
+      hoursFormat.format(setupHours) + ' h de preparação. Saldo: ' + hoursFormat.format(Math.max(0, remaining)) + ' h.';
 }
-form.addEventListener('input', recalculate);
+document.addEventListener('input', event => {
+  if (event.target.form === form) recalculate();
+});
+for (const button of document.querySelectorAll('[data-package]')) {
+  button.addEventListener('click', () => {
+    form.elements.namedItem('offer_hours').value = button.dataset.package;
+    recalculate();
+  });
+}
 form.addEventListener('reset', () => setTimeout(recalculate, 0));
+recalculate();
 </script>"""
 
 
