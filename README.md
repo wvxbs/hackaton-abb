@@ -1,8 +1,5 @@
 Integrantes do Grupo:
-Gabriel Ferreira
-Guilherme Castro
-Diogo Fassina
-Pedro Henrique Saraiva Arruda
+Gabriel Ferreira, Guilherme Castro, Diogo Fassina, Pedro Henrique Saraiva Arruda
 
 # Interface de chat para diagnóstico industrial
 
