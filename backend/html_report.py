@@ -10,7 +10,7 @@ from pathlib import Path
 from backend.branding import COLOR, load_branding
 from backend.dashboard import STATUS_LABELS, render_dashboard
 from backend.report import load_policy, select_actions
-from backend.scenarios import commercial_strategy, load_setup
+from backend.scenarios import commercial_strategy, load_pricing_reference, load_setup
 
 
 THEME_PATH = Path(__file__).parents[1] / "config" / "report_theme.json"
@@ -49,11 +49,12 @@ def render_report(kind: str, client: str, kpis: dict, details: list[dict], overv
         strategy = commercial_strategy(client, kpis, details, overview, setup,
                                        offer_hours, hourly_rate, downtime_hours, downtime_cost_per_hour)
         cards = "".join(
-            f"<article data-effort-status='{e(item['result'])}' data-devices='{e(item['affected_devices'])}'><h3>{e(item['kpi'])} · {e(STATUS_LABELS.get(item['result'], item['result']))}</h3>"
+            f"<article data-effort-status='{e(item['result'])}' data-devices='{e(item['affected_devices'])}' data-factor='{e(item['effort']['factor'])}'><h3>{e(item['kpi'])} · {e(STATUS_LABELS.get(item['result'], item['result']))}</h3>"
             f"<p>{e(item['triage_points'])} pontos de triagem · {e(item['affected_devices'])} dispositivos com este status</p>"
             f"<details><summary>Como chegamos a <span data-hours>{e(item['effort']['hours'])}</span> h</summary>"
-            f"<p data-formula>{e(item['effort']['base_hours'])} h pelo status + {e(item['affected_devices'])} dispositivos × "
-            f"{e(item['effort']['hours_per_device'])} h + {e(item['effort']['validation_hours'])} h de validação.</p>"
+            f"<p data-formula>({e(item['effort']['base_hours'])} h pelo status + {e(item['affected_devices'])} dispositivos × "
+            f"{e(item['effort']['hours_per_device'])} h) × {e(item['effort']['factor'])} + {e(item['effort']['validation_hours'])} h de validação.</p>"
+            f"<p>{e(item['effort']['family'])}. {e(item['effort']['reason'])}</p>"
             f"<p>Pontos de triagem: status {e(item['point_breakdown']['status'])}, recomendação "
             f"{e(item['point_breakdown']['recommendation'])}, faixa de dispositivos {e(item['point_breakdown']['device_band'])}.</p></details>"
             f"<p>{e(item['finding'])}</p>"
@@ -70,7 +71,7 @@ def render_report(kind: str, client: str, kpis: dict, details: list[dict], overv
         )
         terms = strategy["commercial_terms"]
         estimate = strategy["planning_estimate"]
-        policy = setup["effort_policy"]
+        policy = load_pricing_reference()
         fields = [
             ("setup", "Preparação (h)", estimate["setup_hours"]),
             ("Error", "Base por erro (h)", policy["hours_by_status"]["Error"]),
@@ -92,13 +93,15 @@ def render_report(kind: str, client: str, kpis: dict, details: list[dict], overv
             f"<li>{e(overview['source_file'])} · relatório detalhado de Performance</li></ul></details>"
             f"<small>Premissas de demonstração · política {e(estimate['version'])}. {e(estimate['scope'])}</small></section>"
         )
+        planning += f"<p><small>{e(estimate['reference_file'])} · {e(estimate['pricing_note'])}</small></p>"
         labels = {"offer_hours": "Horas da oferta", "hourly_rate": "Tarifa por hora (R$)",
                   "downtime_hours": "Horas de parada hipotética", "downtime_cost_per_hour": "Custo de parada por hora (R$)"}
         offer = f"R$ {e(terms['offer_value_brl'])}" if terms["offer_value_brl"] is not None else "Pendente de horas e valor/hora"
         impact = f"R$ {e(terms['hypothetical_downtime_cost_brl'])}" if terms["hypothetical_downtime_cost_brl"] is not None else "Pendente de horas e custo/hora de parada"
         chosen_hours = e(terms["seller_supplied_inputs"].get("offer_hours", "A definir"))
+        defaults = {"offer_hours": estimate["total_hours"], "hourly_rate": estimate["planning_rate_brl"]} if strategy["opportunities_to_qualify"] else {}
         offer_inputs = "".join(
-            f'<label>{e(label)}<br><input form="effort-form" name="{name}" type="number" min="0" max="1000000" step="any" value="{e(terms["seller_supplied_inputs"].get(name, ""))}"></label>'
+            f'<label>{e(label)}<br><input form="effort-form" name="{name}" type="number" min="0" max="1000000" step="any" value="{e(terms["seller_supplied_inputs"].get(name, defaults.get(name, "")))}"></label>'
             for name, label in labels.items()
         )
         packages = "".join(
@@ -106,7 +109,7 @@ def render_report(kind: str, client: str, kpis: dict, details: list[dict], overv
             for hours in terms["example_service_packages_hours"]
         )
         terms_section = (
-            f"<section class='panel'><h2>Oferta e impacto</h2><p>{packages}</p><div class='grid'>{offer_inputs}</div>"
+            f"<section class='panel'><h2>Oferta e impacto</h2><p>Sem valores informados, a oferta começa com as horas estimadas e a tarifa de referência. Ajuste antes de apresentar.</p><p>{packages}</p><div class='grid'>{offer_inputs}</div>"
             f"<p>Horas escolhidas pelo vendedor: <output id='chosen-hours'>{chosen_hours}</output></p>"
             f"<p>Valor da oferta: <output id='offer-value'>{offer}</output></p>"
             f"<p>Cenário de custo de parada: <output id='impact'>{impact}</output></p>"
@@ -152,7 +155,8 @@ function recalculate() {
     const devices = Number(card.dataset.devices);
     const perDevice = value('device');
     const validation = value('validation');
-    const hours = base + devices * perDevice + validation;
+    const factor = Number(card.dataset.factor);
+    const hours = (base + devices * perDevice) * factor + validation;
     total += hours;
     const fits = Number.isFinite(remaining) && hours <= remaining + 1e-9 && remaining >= 0;
     if (fits) {
@@ -164,8 +168,9 @@ function recalculate() {
       : '';
     for (const display of card.querySelectorAll('[data-hours]')) display.textContent = hoursFormat.format(hours);
     card.querySelector('[data-formula]').textContent =
-      hoursFormat.format(base) + ' h pelo status + ' + devices + ' dispositivos × ' +
-      hoursFormat.format(perDevice) + ' h + ' + hoursFormat.format(validation) + ' h de validação.';
+      '(' + hoursFormat.format(base) + ' h pelo status + ' + devices + ' dispositivos × ' +
+      hoursFormat.format(perDevice) + ' h) × ' + hoursFormat.format(factor) + ' + ' +
+      hoursFormat.format(validation) + ' h de validação.';
   }
   result.textContent = hoursFormat.format(total) + ' h · ' + currency.format(total * value('rate'));
   const formatProduct = (left, right) => Number.isFinite(left) && Number.isFinite(right)

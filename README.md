@@ -50,6 +50,8 @@ O esperado é ver `chat`, `fingerprint` e `mongodb` ativos, os testes com `OK` e
 
 ## Três cenários do hackathon
 
+A estimativa comercial usa `config/scenarios/pricing_reference.json`. O arquivo registra a amostra observada, os fatores por família de desvio, a fórmula e as premissas de demonstração. A ferramenta `get_pricing_reference` expõe essa fonte no chat. A pauta abre com uma oferta indicativa preenchida a partir da estimativa e da tarifa de referência. O vendedor pode ajustar o pacote e a tarifa no HTML.
+
 Os cartões da tela inicial abrem os três fluxos para Resnick e também permitem escolher outro cliente ou analisar um anexo. Para preparar as entregas sem prompts nem uso da cota Gemini, rode no servidor:
 
 ```sh

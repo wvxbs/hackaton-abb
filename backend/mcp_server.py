@@ -17,7 +17,7 @@ from backend.detailed import read_details, read_overview
 from backend.html_report import load_theme, render_report
 from backend.ingest import read_kpis
 from backend.report import build_report, load_policy
-from backend.scenarios import commercial_strategy, dashboard_data, load_setup, technical_analysis
+from backend.scenarios import commercial_strategy, dashboard_data, load_pricing_reference, load_setup, technical_analysis
 from backend.uploads import compare_to_reference, read_attached
 
 
@@ -140,6 +140,12 @@ def get_technical_analysis(client: str) -> dict:
     if client not in catalog():
         return {"error": "Unknown client", "available_clients": sorted(catalog())}
     return technical_analysis(client, catalog()[client], load_setup("analysis"))
+
+
+@mcp.tool()
+def get_pricing_reference() -> dict:
+    """Explain the commercial pricing assumptions, sample sources, formulas and limits."""
+    return {"source_file": "config/scenarios/pricing_reference.json", **load_pricing_reference()}
 
 
 @mcp.tool()

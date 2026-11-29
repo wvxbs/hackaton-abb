@@ -1,0 +1,23 @@
+{
+  "version": "amostra-1",
+  "basis": "Diagnósticos Fingerprint de três clientes fictícios. As planilhas registram status e dispositivos e os DOCX sustentam a ação técnica. A amostra não contém ordens de serviço, horas realizadas, tarifas históricas ou custos de parada.",
+  "sample": [
+    {"client": "Halliday", "xlsx": "Cliente Halliday - todos os KPIs.xlsx", "docx": "Cliente Halliday_Performance_Detailed_AllResults_English.docx", "observed": "Eventos Windows: 64 dispositivos; licenciamento: 98; registro DNS: 10."},
+    {"client": "Laplace", "xlsx": "Cliente Laplace - todos os KPIs.xlsx", "docx": "Cliente Laplace_Performance_Detailed_AllResults_English.docx", "observed": "Eventos Windows: 13 dispositivos; autodiagnóstico DC: 2; resolução DNS: 3."},
+    {"client": "Resnick", "xlsx": "Cliente Resnick - todos os KPIs.xlsx", "docx": "Cliente Resnick_Performance_Detailed_AllResults_English.docx", "observed": "Eventos RNRP: 13 dispositivos; eventos Windows: 44; disco do sistema: 1."}
+  ],
+  "setup_hours": 2,
+  "hours_by_status": {"Error": 4, "Warning": 2},
+  "hours_per_affected_device": 0.5,
+  "validation_hours": 1,
+  "planning_rate_brl": 250,
+  "families": [
+    {"match": ["event logs"], "label": "Eventos e logs", "factor": 0.5, "reason": "Supõe triagem centralizada e checagem amostral. A amostra registra o mesmo KPI de eventos Windows entre 13 e 64 dispositivos."},
+    {"match": ["license violation"], "label": "Licenciamento", "factor": 0.5, "reason": "Supõe conferência em lote do inventário de licenças. O caso Halliday registra 98 dispositivos. Compra ou regularização de licenças fica fora do preço."},
+    {"match": ["dns", "dc self diagnostics"], "label": "DNS e serviços de domínio", "factor": 1.25, "reason": "Supõe validação de dependências e testes de resolução. A amostra contém desvios de domínio e DNS entre 2 e 10 dispositivos."},
+    {"match": ["disk utilization"], "label": "Armazenamento", "factor": 1, "reason": "Supõe conferência de capacidade e validação após o ajuste. Resnick registra um dispositivo neste desvio."}
+  ],
+  "fallback": {"label": "Intervenção geral", "factor": 1, "reason": "Premissa padrão para desvios sem regra específica."},
+  "formula": "Horário por desvio = (horas base pelo status + quantidade de dispositivos × horas por dispositivo) × fator da família + validação. Some a preparação uma vez. Preço inicial indicativo = horas estimadas × tarifa de referência.",
+  "pricing_note": "R$ 250/h e todos os tempos e fatores são hipóteses de engenharia para demonstração. A amostra sustenta o escopo e a extensão observada. Peças, licenças, impostos e parada ficam fora da estimativa."
+}

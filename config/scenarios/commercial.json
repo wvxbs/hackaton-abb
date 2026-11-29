@@ -16,13 +16,5 @@
     "affected_device_bands": [{"minimum": 1, "points": 1}, {"minimum": 10, "points": 2}, {"minimum": 50, "points": 3}]
   },
   "example_service_packages_hours": [10, 20, 40],
-  "effort_policy": {
-    "version": "demo-1",
-    "setup_hours": 2,
-    "hours_by_status": {"Error": 4, "Warning": 2},
-    "hours_per_affected_device": 0.5,
-    "validation_hours": 1,
-    "planning_rate_brl": 250
-  },
   "business_case_missing_inputs": ["escopo confirmado", "serviço ABB aplicável", "horas e preço", "custo ou impacto operacional do cliente"]
 }
