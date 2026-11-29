@@ -74,38 +74,44 @@ def get_guided_actions(client: str = "") -> dict:
             "actions": [
                 {"label": "Explorar desvios", "example": f"Quais são os principais desvios de {target}?", "tool": "get_technical_analysis"},
                 {"label": "Ver uma tecnologia", "example": f"Mostre a situação de Performance em {target} como dashboard.", "tool": "get_dashboard_html"},
-                {"label": "Gerar diagnóstico", "example": f"Prepare um diagnóstico executivo em português para {target}.", "tool": "get_html_report"},
+                {"label": "One Page Executivo", "example": f"Prepare um diagnóstico executivo em português para {target}.", "tool": "get_html_report"},
                 {"label": "Abrir pauta comercial interativa", "example": f"Pauta comercial interna de {target}", "tool": "get_html_report"},
                 {"label": "Analisar anexo", "example": "Anexei um Fingerprint XLSX; analise os desvios e explique os próximos passos.", "tool": "analyze_attached_fingerprint"},
             ]}
 
 
 @mcp.tool()
-def get_findings(client: str, category: str = "Performance", result: str = "Error", limit: int = 30) -> dict:
+def get_findings(client: str, category: str = "Performance", result: str = "Error", limit: int = 30, search: str = "", offset: int = 0) -> dict:
     """Get KPI findings for one client, category and result, with source row and device counts.
 
     Results are KPI-level statuses. Device counts are separate and must not be added to KPI totals.
+    Use All for any category or result, search for a KPI substring and offset for pagination. Text and cross-category/status searches rank by devices with the matching status.
     Valid categories: Performance, Software, Security.
     Valid results: Error, Warning, Uncertain, Passed, Info, ToBeDone, Skipped, NotReported.
     """
     if client not in catalog():
         return {"error": "Unknown client", "available_clients": sorted(catalog())}
-    if category not in {"Performance", "Software", "Security"}:
+    if category not in {"All", "Performance", "Software", "Security"}:
         return {"error": "Unknown category"}
-    if result not in {"Error", "Warning", "Uncertain", "Passed", "Info", "ToBeDone", "Skipped", "NotReported"}:
+    if result not in {"All", "Error", "Warning", "Uncertain", "Passed", "Info", "ToBeDone", "Skipped", "NotReported"}:
         return {"error": "Unknown result"}
     if not 1 <= limit <= 50:
         return {"error": "limit must be between 1 and 50"}
 
     data = catalog()[client]
-    matches = [item for item in data["kpis"] if item["category"] == category and item["result"] == result]
+    if offset < 0:
+        return {"error": "offset must be non-negative"}
+    matches = [item for item in data["kpis"] if (category == "All" or item["category"] == category)
+               and (result == "All" or item["result"] == result) and search.casefold() in item["name"].casefold()]
+    if search or category == "All" or result == "All":
+        matches.sort(key=lambda item: -item["device_results"].get(item["result"], 0))
     return {
         "client": client,
         "category": category,
         "result": result,
         "total_matching_kpis": len(matches),
-        "returned_kpis": matches[:limit],
-        "truncated": len(matches) > limit,
+        "returned_kpis": matches[offset:offset + limit],
+        "truncated": len(matches) > offset + limit,
     }
 
 
@@ -213,6 +219,8 @@ def get_html_report(client: str, kind: str = "executive", offer_hours: float | N
     """Return an executive or internal commercial HTML report for a LibreChat Artifact."""
     if client not in catalog() or client not in detailed_catalog() or client not in overview_catalog():
         return {"error": "Unknown client or missing detailed report", "available_clients": sorted(catalog())}
+    if kind.casefold() in {"one_page", "one page executivo", "onepage"}:
+        kind = "executive"
     if kind not in {"executive", "commercial"}:
         return {"error": "Unknown HTML report kind"}
     try:
