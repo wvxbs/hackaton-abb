@@ -17,7 +17,22 @@ def load_setup(name: str) -> dict:
     return setup
 
 
+def recommend(kpi, category, rules):
+    rule = next((r for r in rules if r["match"] in kpi.casefold()), None)
+    if rule:
+        return {key: rule[key] for key in ("action", "risk", "verify")}
+    area = {"Security": "segurança", "Performance": "desempenho", "Software": "software"}.get(category, category)
+    return {"action": f"Validar o desvio de {area} com a equipe da planta",
+            "risk": "O indicador diverge da referência. O impacto operacional precisa ser confirmado.",
+            "verify": f"Conferir {kpi} nos ativos apontados e registrar a conclusão no próximo Fingerprint."}
+
+
+def recommendation_rules():
+    return json.loads((SETUP_DIR / "recommendations.json").read_text(encoding="utf-8"))
+
+
 def technical_analysis(client: str, kpis: dict, setup: dict) -> dict:
+    rules = recommendation_rules()
     findings = []
     for category in setup["category_order"]:
         matches = [
@@ -35,9 +50,15 @@ def technical_analysis(client: str, kpis: dict, setup: dict) -> dict:
             "result": item["result"],
             "affected_devices": item["device_results"].get(item["result"], 0),
             "source_row": item["source"]["row"],
+            "recommendation": recommend(item["name"], category, rules),
         } for item in matches[:setup["max_findings_per_category"]])
 
+    leaders = [next(f for f in findings if f["category"] == category)
+               for category in dict.fromkeys(f["category"] for f in findings)]
+    leaders.sort(key=lambda f: (setup["status_order"].index(f["result"]), -f["affected_devices"], f["source_row"]))
     return {
+        "priorities": leaders,
+        "priority_basis": "Um desvio por área. Erros antes de avisos, depois maior número de ativos afetados e linha da planilha.",
         "scenario": "analysis",
         "client": client,
         "total_kpis": kpis["total_kpis"],
@@ -137,6 +158,7 @@ def commercial_strategy(client: str, kpis: dict, details: list[dict], overview: 
         (item["kpi"], item["result"]): item for item in details
         if item["result"] in setup["triage_weights"]["status"]
     }
+    rules = recommendation_rules()
     opportunities = []
     for kpi in candidates:
         detail = detailed.get((kpi["name"], kpi["result"]))
@@ -150,6 +172,7 @@ def commercial_strategy(client: str, kpis: dict, details: list[dict], overview: 
             "result": kpi["result"],
             "affected_devices": devices,
             "triage_points": points,
+            "recommendation": recommend(kpi["name"], kpi["category"], rules),
             "point_breakdown": {"status": setup["triage_weights"]["status"][kpi["result"]],
                                 "recommendation": setup["triage_weights"]["recommendation_present"], "device_band": band},
             "finding": detail["finding"],

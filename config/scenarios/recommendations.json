@@ -1,0 +1,50 @@
+[
+  {
+    "match": "windows log events",
+    "action": "Investigar os erros do Windows",
+    "risk": "Eventos recorrentes podem dificultar a identificação de falhas nos computadores da planta.",
+    "verify": "Agrupar os eventos por origem e recorrência e verificar se reaparecem após a ação aprovada."
+  },
+  {
+    "match": "rnrp event logs",
+    "action": "Verificar a comunicação da rede redundante",
+    "risk": "Os registros indicam falhas de comunicação que merecem investigação.",
+    "verify": "Correlacionar os horários dos eventos com os equipamentos envolvidos e repetir a verificação."
+  },
+  {
+    "match": "disk utilization",
+    "action": "Revisar a capacidade do disco do sistema",
+    "risk": "Espaço insuficiente pode comprometer a gravação de dados e registros.",
+    "verify": "Medir o espaço disponível antes e depois da intervenção e repetir o indicador."
+  },
+  {
+    "match": "license violation",
+    "action": "Conferir a cobertura de licenças",
+    "risk": "O inventário indica possível divergência entre uso e licenciamento.",
+    "verify": "Conciliar o inventário com os direitos de uso e registrar as pendências."
+  },
+  {
+    "match": "dns",
+    "action": "Verificar a localização dos equipamentos pelo nome",
+    "risk": "Falhas no serviço de nomes podem dificultar a comunicação entre sistemas.",
+    "verify": "Validar o registro e a resolução dos nomes nos equipamentos apontados."
+  },
+  {
+    "match": "dc self diagnostics",
+    "action": "Revisar os alertas do controlador de domínio",
+    "risk": "Falhas no domínio podem afetar serviços de autenticação.",
+    "verify": "Repetir o diagnóstico do domínio e documentar os testes pendentes."
+  },
+  {
+    "match": "password",
+    "action": "Revisar a política de senhas com o responsável pela planta",
+    "risk": "Uma divergência na política de contas pode reduzir a proteção do acesso.",
+    "verify": "Comparar a política aplicada com a aprovada e registrar as exceções."
+  },
+  {
+    "match": "redirection",
+    "action": "Revisar as permissões de redirecionamento no acesso remoto",
+    "risk": "O acesso remoto pode permitir transferência de dados além do previsto.",
+    "verify": "Verificar a política efetiva e testar o acesso autorizado após revisão."
+  }
+]
