@@ -159,6 +159,19 @@ def render_report(kind: str, client: str, kpis: dict, details: list[dict], overv
                               "<p>Investimento indicativo no quadro de oferta. Para justificar o benefício financeiro, "
                               "validar com o cliente a frequência dos incidentes, as horas evitáveis e o custo por hora. "
                               "O cenário de parada representa exposição hipotética; a economia efetiva depende dessa validação.</p></section>")
+    tasks = strategy["opportunities_to_qualify"]
+    if tasks:
+        distribution = []
+        total_hours = Decimal(estimate["total_hours"])
+        for label, raw_hours in [("Preparação", estimate["setup_hours"])] + [
+                (item["kpi"], item["effort"]["hours"]) for item in tasks]:
+            hours = Decimal(raw_hours)
+            distribution.append(f'<div class="rank" data-allocation><span>{e(label)}'
+                                f'<b>{format(hours, "f").replace(".", ",")} h</b></span>'
+                                f'<meter aria-label="{e(label)}" max="{max(total_hours, 1)}" value="{hours}"></meter></div>')
+        terms_section += ('<section class="kpi-overview" id="allocation"><figure>'
+                          '<figcaption>Como se distribuem as horas estimadas?</figcaption>'
+                          + "".join(distribution) + '<small>Preparação e serviços do escopo completo.</small></figure></section>')
     if charges:
         extra = sum(Decimal(c["amount_brl"]) for c in charges)
         labor = Decimal(estimate["estimated_cost_brl"])
@@ -204,6 +217,8 @@ const currency = new Intl.NumberFormat('pt-BR', {style: 'currency', currency: 'B
 function recalculate() {
   const cards = document.querySelectorAll('[data-effort-status]');
   const scope = document.querySelector('#package-scope');
+  const allocation = document.querySelector('#allocation');
+  if (allocation) allocation.hidden = !form.checkValidity();
   if (!form.checkValidity()) {
     result.textContent = 'Preencha todos os parâmetros com valores válidos.';
     if (document.querySelector('#combined')) document.querySelector('#combined').textContent = '—';
@@ -216,6 +231,7 @@ function recalculate() {
   let total = cards.length ? value('setup') : 0;
   const packageHours = value('offer_hours');
   const setupHours = total;
+  const taskHours = [setupHours];
   let remaining = packageHours - setupHours;
   let included = 0;
   for (const card of cards) {
@@ -225,6 +241,7 @@ function recalculate() {
     const validation = value('validation');
     const factor = Number(card.dataset.factor);
     const hours = (base + devices * perDevice) * factor + validation;
+    taskHours.push(hours);
     total += hours;
     const fits = Number.isFinite(remaining) && hours <= remaining + 1e-9 && remaining >= 0;
     if (fits) {
@@ -240,6 +257,12 @@ function recalculate() {
       hoursFormat.format(perDevice) + ' h) × ' + hoursFormat.format(factor) + ' + ' +
       hoursFormat.format(validation) + ' h de validação.';
   }
+  document.querySelectorAll('[data-allocation]').forEach((row, index) => {
+    const meter = row.querySelector('meter');
+    meter.max = Math.max(1, total);
+    meter.value = taskHours[index];
+    row.querySelector('b').textContent = hoursFormat.format(taskHours[index]) + ' h';
+  });
   result.textContent = hoursFormat.format(total) + ' h · ' + currency.format(total * value('rate'));
   const formatProduct = (left, right) => Number.isFinite(left) && Number.isFinite(right)
     ? currency.format(left * right) : 'Preencha as duas premissas';

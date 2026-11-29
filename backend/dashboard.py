@@ -26,7 +26,7 @@ CHART_CSS = """
 .ring b{display:grid;place-items:center;width:72px;height:72px;background:white;border-radius:50%;font-size:1.35rem}
 .key-row{display:flex;align-items:center;gap:.45rem}.key-row i{width:.8rem;height:.8rem;border-radius:2px}
 .key-row b{margin-left:auto;padding-left:.75rem}.rank{margin:.55rem 0}.rank span{display:flex;justify-content:space-between}
-.rank meter{width:100%;height:1rem;accent-color:#126698}.kpi-overview a{color:#114e7d;text-decoration:underline}
+.rank span{gap:.5rem}.rank b{white-space:nowrap}.reach{grid-column:1/-1}.rank meter{width:100%;height:1rem;accent-color:#126698}.kpi-overview a{color:#114e7d;text-decoration:underline}
 """
 
 
@@ -54,11 +54,26 @@ def visual_summary(items, destination, link_label):
         bars.append(f'<div class="rank"><span>{escape(label)}<b>{count}</b></span><meter aria-label="{escape(label)}" '
                     f'min="0" max="{max(categories.values())}" value="{count}"></meter></div>')
     breakdown = "".join(bars) or "<p>Nenhum indicador com erro neste recorte.</p>"
+    affected = sorted((k for k in items if k["result"] in {"Error", "Warning"}
+                       and k["device_results"].get(k["result"], 0) > 0),
+                      key=lambda k: (-k["device_results"][k["result"]], k["source"]["row"]))[:5]
+    reach = ""
+    if affected:
+        maximum = affected[0]["device_results"][affected[0]["result"]]
+        rows = []
+        for k in affected:
+            count = k["device_results"][k["result"]]
+            name = escape(k["name"])
+            rows.append(f'<div class="rank"><span>{name}<b>{count}</b></span>'
+                        f'<meter value="{count}" max="{maximum}" aria-label="{name}"></meter>'
+                        f'<small>{STATUS_LABELS[k["result"]]} · linha {k["source"]["row"]}</small></div>')
+        reach = ('<figure class="reach"><figcaption>Quais desvios atingem mais equipamentos?</figcaption>'
+                 + "".join(rows) + '<small>Até cinco desvios. Um equipamento pode aparecer em vários indicadores.</small></figure>')
     return (f'<section class="kpi-overview"><figure><figcaption>Estado dos {total} indicadores</figcaption>'
             f'<div class="mix"><div class="ring" aria-hidden="true" style="background:conic-gradient({",".join(stops)})">'
             f'<b>{total}</b></div><div>{"".join(legend)}</div></div></figure>'
             f'<figure><figcaption>Onde se concentram os erros?</figcaption>{breakdown}'
-            f'<a href="#{destination}">{link_label} ↓</a></figure></section>')
+            f'<a href="#{destination}">{link_label} ↓</a></figure>{reach}</section>')
 
 
 def render_dashboard(client: str, kpis: dict, theme: dict, technology: str = "") -> str:
